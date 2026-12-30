@@ -38,7 +38,7 @@ object NetworkModule {
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
                     .header("Accept", "application/json")
-                    .header("User-Agent", "GanjoorCompanionAndroid/1.0")
+                    .header("User-Agent", "GanjinehAndroid/1.0")
                     .build()
                 chain.proceed(request)
             }

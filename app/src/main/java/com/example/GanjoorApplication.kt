@@ -8,10 +8,12 @@ import com.example.data.local.GanjoorDatabase
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.NetworkModule
 import com.example.data.repository.GanjoorRepository
+import com.example.update.AppUpdateManager
 
 class AppContainer(context: Context) {
-    private val database: GanjoorDatabase by lazy { GanjoorDatabase.getInstance(context) }
-    val preferencesManager: PreferencesManager by lazy { PreferencesManager(context) }
+    private val appContext = context.applicationContext
+    private val database: GanjoorDatabase by lazy { GanjoorDatabase.getInstance(appContext) }
+    val preferencesManager: PreferencesManager by lazy { PreferencesManager(appContext) }
     val repository: GanjoorRepository by lazy {
         GanjoorRepository(
             api = NetworkModule.apiService,
@@ -25,6 +27,7 @@ class AppContainer(context: Context) {
         )
     }
     val audioPlayer: RecitationAudioPlayer by lazy { RecitationAudioPlayer() }
+    val updateManager: AppUpdateManager by lazy { AppUpdateManager(appContext) }
 }
 
 class GanjoorApplication : Application() {

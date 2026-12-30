@@ -46,6 +46,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.AppContainer
 import com.example.data.local.ReaderSettings
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ReaderAppearanceDialog
 import com.example.ui.screens.CategoryScreen
 import com.example.ui.screens.FaalScreen
@@ -128,6 +129,8 @@ fun GanjoorApp(
     }
 
     var showAppearanceDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
 
     // Shared ViewModels for top-level tabs to preserve state cleanly
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
@@ -214,6 +217,8 @@ fun GanjoorApp(
                             val state by homeViewModel.uiState.collectAsStateWithLifecycle()
                             HomeScreen(
                                 uiState = state,
+                                updateState = updateState,
+                                dismissedUpdateVersionCode = readerSettings.dismissedUpdateVersionCode,
                                 onPoetClick = { poet -> navController.navigate(Routes.poet(poet.id)) },
                                 onDownloadPoet = { poet -> homeViewModel.downloadPoet(poet) },
                                 onCancelDownload = { key -> homeViewModel.cancelDownload(key) },
@@ -248,7 +253,12 @@ fun GanjoorApp(
                                         restoreState = true
                                     }
                                 },
-                                onOpenAppearanceSettings = { showAppearanceDialog = true }
+                                onOpenAppearanceSettings = { showAppearanceDialog = true },
+                                onOpenUpdateDialog = { showUpdateDialog = true },
+                                onStartUpdateDownload = mainViewModel::startUpdateDownload,
+                                onCancelUpdateDownload = mainViewModel::cancelUpdateDownload,
+                                onInstallUpdate = mainViewModel::installDownloadedUpdate,
+                                onDismissUpdate = mainViewModel::dismissUpdateBanner
                             )
                         }
 
@@ -413,6 +423,20 @@ fun GanjoorApp(
             onClassicSerifChange = mainViewModel::setClassicSerif,
             onSideBySideChange = mainViewModel::setSideBySideCouplets,
             onShowNumbersChange = mainViewModel::setShowCoupletNumbers
+        )
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(
+            updateState = updateState,
+            githubRepo = readerSettings.githubRepo,
+            autoCheckEnabled = readerSettings.autoCheckUpdates,
+            onDismiss = { showUpdateDialog = false },
+            onAutoCheckChange = mainViewModel::setAutoCheckUpdates,
+            onCheckNow = mainViewModel::checkForUpdatesManual,
+            onDownload = mainViewModel::startUpdateDownload,
+            onCancelDownload = mainViewModel::cancelUpdateDownload,
+            onInstall = mainViewModel::installDownloadedUpdate
         )
     }
 }

@@ -1,4 +1,4 @@
-name: Auto Version & Release Android APK
+name: Auto Version & Release Ganjineh APK
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-release:
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    if: "github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
 
     steps:
@@ -20,24 +20,43 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Bump versionCode and versionName
+      - name: Install Android 37 SDK & accept licenses
+        run: |
+          set -e
+          SDK_PATH="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platform-tools" "build-tools;36.0.0" || true
+          if ! sdkmanager --install "platforms;android-37.0"; then
+            echo "platforms;android-37.0 unavailable, trying platforms;android-37"
+            sdkmanager --install "platforms;android-37" || true
+          fi
+          # Bridge API 37.0 <-> 37 directory naming mismatch on GitHub runners
+          if [ -d "$SDK_PATH/platforms/android-37.0" ] && [ ! -e "$SDK_PATH/platforms/android-37" ]; then
+            ln -s "$SDK_PATH/platforms/android-37.0" "$SDK_PATH/platforms/android-37"
+          elif [ -d "$SDK_PATH/platforms/android-37" ] && [ ! -e "$SDK_PATH/platforms/android-37.0" ]; then
+            ln -s "$SDK_PATH/platforms/android-37" "$SDK_PATH/platforms/android-37.0"
+          fi
+          ls -la "$SDK_PATH/platforms"
+
+      - name: Calculate next version
         id: bump_version
         run: |
           if [ ! -f version.properties ]; then
-            printf "VERSION_CODE=1\nVERSION_NAME=1.0.0\n" > version.properties
+            printf "VERSION_CODE=1\nVERSION_NAME=1.0.0\nGITHUB_REPO=%s\n" "${{ github.repository }}" > version.properties
           fi
           CURRENT_CODE=$(grep '^VERSION_CODE=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
           CURRENT_NAME=$(grep '^VERSION_NAME=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          CURRENT_CODE=${CURRENT_CODE:-1}
+          CURRENT_NAME=${CURRENT_NAME:-1.0.0}
           NEW_CODE=$((CURRENT_CODE + 1))
 
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_NAME"
@@ -47,18 +66,10 @@ jobs:
           NEW_PATCH=$((PATCH + 1))
           NEW_NAME="${MAJOR}.${MINOR}.${NEW_PATCH}"
 
-          printf "VERSION_CODE=%s\nVERSION_NAME=%s\n" "$NEW_CODE" "$NEW_NAME" > version.properties
+          printf "VERSION_CODE=%s\nVERSION_NAME=%s\nGITHUB_REPO=%s\n" "$NEW_CODE" "$NEW_NAME" "${{ github.repository }}" > version.properties
           echo "version_code=$NEW_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$NEW_NAME" >> "$GITHUB_OUTPUT"
           echo "Bumped version to $NEW_NAME ($NEW_CODE)"
-
-      - name: Commit bumped version
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.properties
-          git commit -m "chore: bump version to v${{ steps.bump_version.outputs.version_name }} (${{ steps.bump_version.outputs.version_code }}) [skip ci]"
-          git push
 
       - name: Prepare signing keystore
         id: signing
@@ -68,8 +79,12 @@ jobs:
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
             echo "build_type=release" >> "$GITHUB_OUTPUT"
+            echo "Using release signing keystore from GitHub Secrets."
           else
-            if [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+            if [ -s "${{ github.workspace }}/debug.keystore.base64" ]; then
+              tr -d '\r\n' < "${{ github.workspace }}/debug.keystore.base64" | base64 -d > "${{ github.workspace }}/debug.keystore"
+              echo "Decoded committed debug.keystore.base64 for consistent update signatures."
+            elif [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
               keytool -genkeypair -v \
                 -keystore "${{ github.workspace }}/debug.keystore" \
                 -storepass android \
@@ -78,7 +93,7 @@ jobs:
                 -keyalg RSA \
                 -keysize 2048 \
                 -validity 10000 \
-                -dname "CN=GanjoorCompanion,O=Android,C=IR"
+                -dname "CN=Ganjineh,O=Android,C=IR"
             fi
             echo "build_type=debug" >> "$GITHUB_OUTPUT"
           fi
@@ -88,45 +103,112 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build Android APK
+      - name: Build optimized split APKs
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -e
           if [ -f ./gradlew ]; then
             chmod +x gradlew
             GRADLE_CMD="./gradlew"
           else
             GRADLE_CMD="gradle"
           fi
+
           if [ "${{ steps.signing.outputs.build_type }}" = "release" ]; then
-            $GRADLE_CMD assembleRelease --no-daemon
-            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+            $GRADLE_CMD assembleRelease \
+              -PenableAbiSplits=true \
+              -PGITHUB_REPO="${{ github.repository }}" \
+              --no-daemon --stacktrace
+            APK_DIR="app/build/outputs/apk/release"
           else
-            $GRADLE_CMD assembleDebug --no-daemon
-            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+            $GRADLE_CMD assembleDebug \
+              -PenableAbiSplits=true \
+              -PGITHUB_REPO="${{ github.repository }}" \
+              --no-daemon --stacktrace
+            APK_DIR="app/build/outputs/apk/debug"
           fi
+
           mkdir -p dist
-          OUT_APK="dist/ganjoor-companion-v${{ steps.bump_version.outputs.version_name }}.apk"
-          cp "$SRC_APK" "$OUT_APK"
-          echo "apk_path=$OUT_APK" >> "$GITHUB_ENV"
+          VERSION_NAME="${{ steps.bump_version.outputs.version_name }}"
+          VERSION_CODE="${{ steps.bump_version.outputs.version_code }}"
+
+          echo "Built APK files:"
+          ls -lh "$APK_DIR"/*.apk
+
+          for apk in "$APK_DIR"/*.apk; do
+            base=$(basename "$apk")
+            case "$base" in
+              *arm64-v8a*) ABI="arm64-v8a" ;;
+              *armeabi-v7a*) ABI="armeabi-v7a" ;;
+              *x86_64*) ABI="x86_64" ;;
+              *universal*) ABI="universal" ;;
+              *) ABI="universal" ;;
+            esac
+            cp "$apk" "dist/ganjineh-v${VERSION_NAME}-${ABI}.apk"
+          done
+
+          # Generate compact version.json manifest for fast in-app update checks
+          COMMIT_MSG=$(git log -1 --pretty=%s | tr '"' "'")
+          {
+            echo "{"
+            echo "  \"versionCode\": ${VERSION_CODE},"
+            echo "  \"versionName\": \"${VERSION_NAME}\","
+            echo "  \"tagName\": \"v${VERSION_NAME}\","
+            echo "  \"notes\": \"${COMMIT_MSG}\","
+            echo "  \"apks\": ["
+            FIRST=true
+            for f in dist/ganjineh-v${VERSION_NAME}-*.apk; do
+              fname=$(basename "$f")
+              fsize=$(wc -c < "$f" | tr -d '[:space:]')
+              case "$fname" in
+                *arm64-v8a*) fabi="arm64-v8a" ;;
+                *armeabi-v7a*) fabi="armeabi-v7a" ;;
+                *x86_64*) fabi="x86_64" ;;
+                *) fabi="universal" ;;
+              esac
+              if [ "$FIRST" = true ]; then FIRST=false; else echo ","; fi
+              printf "    {\"abi\": \"%s\", \"fileName\": \"%s\", \"size\": %s}" "$fabi" "$fname" "$fsize"
+            done
+            echo ""
+            echo "  ]"
+            echo "}"
+          } > dist/version.json
+
+          echo "Packaged release files:"
+          ls -lh dist/
+          cat dist/version.json
+
+      - name: Commit bumped version.properties
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.properties
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump version to v${{ steps.bump_version.outputs.version_name }} (${{ steps.bump_version.outputs.version_code }}) [skip ci]"
+            git pull --rebase origin main || true
+            git push || echo "Warning: could not push version.properties back to main; release will still publish."
+          fi
 
       - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ganjoor-apk-v${{ steps.bump_version.outputs.version_name }}
-          path: ${{ env.apk_path }}
+          name: ganjineh-v${{ steps.bump_version.outputs.version_name }}
+          path: dist/*
 
-      - name: Create GitHub Release with APK
+      - name: Create GitHub Release with APKs & version.json
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.bump_version.outputs.version_name }}
-          name: Ganjoor Companion v${{ steps.bump_version.outputs.version_name }} (Build ${{ steps.bump_version.outputs.version_code }})
+          name: گنجینه v${{ steps.bump_version.outputs.version_name }} (Build ${{ steps.bump_version.outputs.version_code }})
           body: |
-            نسخه خودکار اپلیکیشن گنجور همراه
-            - نسخه: ${{ steps.bump_version.outputs.version_name }}
-            - شماره ساخت (versionCode): ${{ steps.bump_version.outputs.version_code }}
-          files: ${{ env.apk_path }}
+            نسخه جدید اپلیکیشن **گنجینه** آماده نصب است.
+            - نسخه: `${{ steps.bump_version.outputs.version_name }}`
+            - شماره ساخت (`versionCode`): `${{ steps.bump_version.outputs.version_code }}`
+            - شامل نسخه‌های بهینه‌شده و کم‌حجم برای `arm64-v8a` و `armeabi-v7a` و نسخه `universal`.
+            - این بروزرسانی به صورت خودکار درون برنامه نمایش داده می‌شود.
+          files: dist/*
           draft: false
           prerelease: false

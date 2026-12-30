@@ -31,8 +31,11 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +67,7 @@ import com.example.data.download.OfflineDownloadManager
 import com.example.domain.model.DownloadStatus
 import com.example.domain.model.Poet
 import com.example.ui.components.ActiveDownloadsBanner
+import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.BundledArtworkBanner
 import com.example.ui.components.DownloadStatusPill
 import com.example.ui.components.ErrorRetryCard
@@ -71,11 +75,16 @@ import com.example.ui.components.GanjoorVersionFooter
 import com.example.ui.components.PoetAvatar
 import com.example.ui.components.toPersianDigits
 import com.example.ui.viewmodel.HomeUiState
+import com.example.update.AppUpdateInfo
+import com.example.update.UpdateUiState
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    updateState: UpdateUiState,
+    dismissedUpdateVersionCode: Int,
     onPoetClick: (Poet) -> Unit,
     onDownloadPoet: (Poet) -> Unit,
     onCancelDownload: (String) -> Unit,
@@ -86,6 +95,11 @@ fun HomeScreen(
     onOpenFaal: () -> Unit,
     onOpenRandomPoem: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onStartUpdateDownload: (AppUpdateInfo) -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallUpdate: (File, AppUpdateInfo) -> Unit,
+    onDismissUpdate: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -93,7 +107,7 @@ fun HomeScreen(
             title = {
                 Column {
                     Text(
-                        text = "گنجور همراه",
+                        text = "گنجینه",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -135,6 +149,26 @@ fun HomeScreen(
                     }
                 }
                 IconButton(
+                    onClick = onOpenUpdateDialog,
+                    modifier = Modifier.testTag("home_update_button")
+                ) {
+                    val hasUpdate = updateState is UpdateUiState.UpdateAvailable ||
+                        updateState is UpdateUiState.ReadyToInstall
+                    BadgedBox(
+                        badge = {
+                            if (hasUpdate) {
+                                Badge()
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = "بررسی بروزرسانی",
+                            tint = if (hasUpdate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                IconButton(
                     onClick = onOpenAppearanceSettings,
                     modifier = Modifier.testTag("home_appearance_button")
                 ) {
@@ -147,6 +181,16 @@ fun HomeScreen(
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
             )
+        )
+
+        AppUpdateBanner(
+            updateState = updateState,
+            dismissedVersionCode = dismissedUpdateVersionCode,
+            onDownload = onStartUpdateDownload,
+            onCancelDownload = onCancelUpdateDownload,
+            onInstall = onInstallUpdate,
+            onDismiss = onDismissUpdate,
+            onOpenDetails = onOpenUpdateDialog
         )
 
         ActiveDownloadsBanner(
@@ -315,7 +359,10 @@ fun HomeScreen(
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    GanjoorVersionFooter(versionName = BuildConfig.VERSION_NAME)
+                    GanjoorVersionFooter(
+                        versionName = BuildConfig.VERSION_NAME,
+                        onClick = onOpenUpdateDialog
+                    )
                 }
             }
         }

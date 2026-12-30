@@ -450,11 +450,13 @@ fun ErrorRetryCard(
 @Composable
 fun GanjoorVersionFooter(
     versionName: String,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(vertical = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -467,7 +469,7 @@ fun GanjoorVersionFooter(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "متصل به گنجور آزاد • نسخه ${versionName.toPersianDigits()}",
+            text = "گنجینه • متصل به گنجور آزاد • نسخه ${versionName.toPersianDigits()}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

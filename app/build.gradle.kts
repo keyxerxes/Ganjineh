@@ -7,6 +7,10 @@ val versionProps = Properties().apply {
 }
 val appVersionCode = versionProps.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1
 val appVersionName = versionProps.getProperty("VERSION_NAME") ?: "1.0.0"
+val appGithubRepo = (project.findProperty("GITHUB_REPO") as? String)
+  ?.takeIf { it.isNotBlank() }
+  ?: versionProps.getProperty("GITHUB_REPO")?.trim().orEmpty()
+val enableAbiSplits = (project.findProperty("enableAbiSplits") as? String)?.toBoolean() ?: false
 
 plugins {
   alias(libs.plugins.android.application)
@@ -26,8 +30,20 @@ android {
     targetSdk = 37
     versionCode = appVersionCode
     versionName = appVersionName
+    buildConfigField("String", "GITHUB_REPO", "\"${appGithubRepo.replace("\"", "\\\"")}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  if (enableAbiSplits) {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a")
+        isUniversalApk = true
+      }
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -51,7 +67,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
