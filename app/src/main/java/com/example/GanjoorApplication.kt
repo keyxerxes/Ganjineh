@@ -1,0 +1,43 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import com.example.audio.RecitationAudioPlayer
+import com.example.data.download.OfflineDownloadManager
+import com.example.data.local.GanjoorDatabase
+import com.example.data.local.PreferencesManager
+import com.example.data.remote.NetworkModule
+import com.example.data.repository.GanjoorRepository
+
+class AppContainer(context: Context) {
+    private val database: GanjoorDatabase by lazy { GanjoorDatabase.getInstance(context) }
+    val preferencesManager: PreferencesManager by lazy { PreferencesManager(context) }
+    val repository: GanjoorRepository by lazy {
+        GanjoorRepository(
+            api = NetworkModule.apiService,
+            dao = database.ganjoorDao()
+        )
+    }
+    val downloadManager: OfflineDownloadManager by lazy {
+        OfflineDownloadManager(
+            api = NetworkModule.apiService,
+            dao = database.ganjoorDao()
+        )
+    }
+    val audioPlayer: RecitationAudioPlayer by lazy { RecitationAudioPlayer() }
+}
+
+class GanjoorApplication : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        container.audioPlayer.stop()
+    }
+}

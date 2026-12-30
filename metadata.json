@@ -1,0 +1,6 @@
+{
+  "name": "گنجور همراه",
+  "description": "اپلیکیشن آنلاین و آفلاین گنجور برای مطالعه و دانلود اشعار شاعران فارسی، فال حافظ، جستجو و پخش خوانش‌های صوتی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
