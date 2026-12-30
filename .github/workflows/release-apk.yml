@@ -26,19 +26,48 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 37 SDK & accept licenses
+      - name: Set up Android SDK & install API 37
         run: |
           set -e
-          SDK_PATH="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platform-tools" "build-tools;36.0.0" || true
-          if ! sdkmanager --install "platforms;android-37.0"; then
-            echo "platforms;android-37.0 unavailable, trying platforms;android-37"
-            sdkmanager --install "platforms;android-37" || true
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using ANDROID_HOME=$SDK_PATH"
+          echo "ANDROID_HOME=$SDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_PATH" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_PATH/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_PATH/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            FOUND="$(find "$SDK_PATH/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "$FOUND" ]; then
+              SDKMANAGER="$FOUND"
+            fi
           fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found, downloading Android command-line tools..."
+            mkdir -p "$SDK_PATH/cmdline-tools"
+            TMP_ZIP="/tmp/cmdline-tools.zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip" -o "$TMP_ZIP"
+            unzip -q "$TMP_ZIP" -d "$SDK_PATH/cmdline-tools"
+            mv "$SDK_PATH/cmdline-tools/cmdline-tools" "$SDK_PATH/cmdline-tools/latest"
+            rm -f "$TMP_ZIP"
+            SDKMANAGER="$SDK_PATH/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          chmod +x "$SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_PATH/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_PATH" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_PATH" "platform-tools" "build-tools;36.0.0" || true
+          if ! "$SDKMANAGER" --sdk_root="$SDK_PATH" "platforms;android-37.0"; then
+            echo "platforms;android-37.0 unavailable, trying platforms;android-37"
+            "$SDKMANAGER" --sdk_root="$SDK_PATH" "platforms;android-37" || true
+          fi
+
           # Bridge API 37.0 <-> 37 directory naming mismatch on GitHub runners
           if [ -d "$SDK_PATH/platforms/android-37.0" ] && [ ! -e "$SDK_PATH/platforms/android-37" ]; then
             ln -s "$SDK_PATH/platforms/android-37.0" "$SDK_PATH/platforms/android-37"
