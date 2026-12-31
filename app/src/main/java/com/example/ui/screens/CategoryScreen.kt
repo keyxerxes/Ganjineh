@@ -19,27 +19,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +70,13 @@ import com.example.domain.model.Poet
 import com.example.ui.components.ActiveDownloadsBanner
 import com.example.ui.components.DownloadStatusPill
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.OrnamentalDivider
+import com.example.ui.components.PackageSizeBadge
+import com.example.ui.components.PoemUpdateBadge
 import com.example.ui.components.PoetAvatar
+import com.example.ui.components.formatCompactSize
 import com.example.ui.components.toPersianDigits
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.viewmodel.CategoryContentState
 import com.example.ui.viewmodel.CategoryScreenState
 
@@ -79,7 +89,7 @@ fun CategoryScreen(
     onBreadcrumbClick: (Int) -> Unit,
     onSubCategoryClick: (CategorySummary, Int?) -> Unit,
     onPoemClick: (PoemSummary) -> Unit,
-    onDownloadPoet: (Poet) -> Unit,
+    onDownloadPoet: (Poet, Boolean) -> Unit,
     onDownloadCategory: (poetId: Int, poetName: String, catId: Int, catTitle: String) -> Unit,
     onDeleteCategoryOffline: (catId: Int, poetId: Int) -> Unit,
     onCancelDownload: (String) -> Unit,
@@ -94,7 +104,9 @@ fun CategoryScreen(
             title = {
                 Text(
                     text = pageTitle,
+                    fontFamily = AmiriFontFamily,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -128,7 +140,7 @@ fun CategoryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator()
-                        Text("در حال دریافت فهرست از گنجور...")
+                        Text("در حال بارگذاری دیوان...")
                     }
                 }
             }
@@ -155,7 +167,7 @@ fun CategoryScreen(
                         onDownloadCategory = onDownloadCategory,
                         onDeleteCategoryOffline = onDeleteCategoryOffline,
                         onFilterChange = onFilterChange,
-                        modifier = Modifier.widthIn(max = 800.dp)
+                        modifier = Modifier.widthIn(max = 820.dp)
                     )
                 }
             }
@@ -173,7 +185,7 @@ private fun CategoryPageBody(
     onBreadcrumbClick: (Int) -> Unit,
     onSubCategoryClick: (CategorySummary) -> Unit,
     onPoemClick: (PoemSummary) -> Unit,
-    onDownloadPoet: (Poet) -> Unit,
+    onDownloadPoet: (Poet, Boolean) -> Unit,
     onDownloadCategory: (poetId: Int, poetName: String, catId: Int, catTitle: String) -> Unit,
     onDeleteCategoryOffline: (catId: Int, poetId: Int) -> Unit,
     onFilterChange: (String) -> Unit,
@@ -196,38 +208,52 @@ private fun CategoryPageBody(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Ganjoor Breadcrumb trail
+        // Sleek Pill Breadcrumbs
         item {
             LazyRow(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
-                    TextButton(
+                    Surface(
                         onClick = onHomeClick,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.testTag("breadcrumb_home")
                     ) {
-                        Text("گنجور", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "گنجینه",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
                 itemsIndexed(page.breadcrumbs) { index, crumb ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    val isLast = index == page.breadcrumbs.lastIndex
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        val isLast = index == page.breadcrumbs.lastIndex
-                        TextButton(
+                        Surface(
                             onClick = { if (!isLast) onBreadcrumbClick(crumb.id) },
-                            enabled = !isLast
+                            enabled = !isLast,
+                            shape = RoundedCornerShape(50),
+                            color = if (isLast) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = if (isLast) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Text(
                                 text = crumb.title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isLast) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -235,32 +261,44 @@ private fun CategoryPageBody(
             }
         }
 
-        // Poet header & Full Poet Download button
+        // Modern Hero Poet Card
         page.poet?.let { poet ->
             item {
+                val sizeLabel = formatCompactSize(poet.gdbSizeBytes)
                 Card(
+                    shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    border = BorderStroke(
+                        1.dp,
+                        if (poet.hasPoemUpdate) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             PoetAvatar(
                                 name = poet.name,
-                                imageUrl = poet.imageUrl,
-                                size = 58.dp
+                                imageUrl = poet.preferredAvatarModel,
+                                size = 72.dp,
+                                highlightRing = poet.downloadStatus == DownloadStatus.COMPLETE
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     text = poet.name,
-                                    style = MaterialTheme.typography.titleLarge
+                                    fontFamily = AmiriFontFamily,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
                                 )
                                 if (!poet.nickname.isNullOrBlank()) {
                                     Text(
@@ -269,11 +307,54 @@ private fun CategoryPageBody(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                DownloadStatusPill(
-                                    status = poet.downloadStatus,
-                                    poemCount = poet.downloadedPoemCount
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (poet.downloadedPoemCount > 0) {
+                                        DownloadStatusPill(
+                                            status = poet.downloadStatus,
+                                            poemCount = poet.downloadedPoemCount
+                                        )
+                                    }
+                                    if (poet.hasPoemUpdate) {
+                                        PoemUpdateBadge()
+                                    } else if (poet.gdbSizeBytes > 0L) {
+                                        PackageSizeBadge(sizeBytes = poet.gdbSizeBytes)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!poet.installedPubDate.isNullOrBlank() || !poet.remotePubDate.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = if (!poet.installedPubDate.isNullOrBlank()) {
+                                            "نسخه ذخیره‌شده: ${poet.installedPubDate.toPersianDigits()}"
+                                        } else {
+                                            "آخرین نسخه گنجور:"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (!poet.remotePubDate.isNullOrBlank()) {
+                                        Text(
+                                            text = poet.remotePubDate.toPersianDigits(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (poet.hasPoemUpdate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -282,28 +363,45 @@ private fun CategoryPageBody(
                                 text = poet.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = if (bioExpanded) 20 else 3,
+                                maxLines = if (bioExpanded) 30 else 3,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { bioExpanded = !bioExpanded }
                             )
                         }
+
+                        OrnamentalDivider()
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { onDownloadPoet(poet) },
+                                onClick = {
+                                    onDownloadPoet(
+                                        poet,
+                                        poet.hasPoemUpdate || poet.downloadStatus == DownloadStatus.COMPLETE
+                                    )
+                                },
                                 enabled = !isDownloadingPoet,
+                                shape = RoundedCornerShape(50),
+                                colors = if (poet.hasPoemUpdate) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("download_full_poet_button")
                             ) {
                                 Icon(
-                                    imageVector = if (poet.downloadStatus == DownloadStatus.COMPLETE) {
-                                        Icons.Filled.CloudDone
-                                    } else {
-                                        Icons.Filled.Download
+                                    imageVector = when {
+                                        poet.hasPoemUpdate -> Icons.Filled.Update
+                                        poet.downloadStatus == DownloadStatus.COMPLETE -> Icons.Filled.Refresh
+                                        poet.hasFastPackage -> Icons.Filled.Bolt
+                                        else -> Icons.Filled.Download
                                     },
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
@@ -311,10 +409,14 @@ private fun CategoryPageBody(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = when {
-                                        isDownloadingPoet -> "در حال دانلود..."
-                                        poet.downloadStatus == DownloadStatus.COMPLETE -> "به‌روزرسانی کل آثار"
-                                        else -> "دانلود کل آثار شاعر"
-                                    }
+                                        isDownloadingPoet -> "در حال دریافت..."
+                                        poet.hasPoemUpdate -> "بروزرسانی اشعار" + if (sizeLabel.isNotBlank()) " ($sizeLabel)" else ""
+                                        poet.downloadStatus == DownloadStatus.COMPLETE -> "دریافت مجدد دیوان"
+                                        sizeLabel.isNotBlank() -> "دانلود کل دیوان ($sizeLabel)"
+                                        else -> "دانلود کل آثار"
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -324,8 +426,8 @@ private fun CategoryPageBody(
                                         onDownloadCategory(poet.id, poet.name, page.categoryId, page.title)
                                     },
                                     enabled = !isDownloadingCat,
+                                    shape = RoundedCornerShape(50),
                                     modifier = Modifier
-                                        .weight(1f)
                                         .testTag("download_current_category_button")
                                 ) {
                                     Icon(
@@ -333,8 +435,8 @@ private fun CategoryPageBody(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (page.isDownloaded) "دانلود مجدد بخش" else "دانلود این کتاب")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (page.isDownloaded) "دوباره" else "این بخش")
                                 }
                             }
                         }
@@ -361,7 +463,6 @@ private fun CategoryPageBody(
             }
         }
 
-        // Filter box inside large books/collections
         if (page.subCategories.size + page.poems.size > 6) {
             item {
                 OutlinedTextField(
@@ -370,7 +471,12 @@ private fun CategoryPageBody(
                     placeholder = { Text("جستجو در عنوان یا مطلع این بخش...") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("category_filter_input")
@@ -378,21 +484,25 @@ private fun CategoryPageBody(
             }
         }
 
-        // Sub-categories (Books / Sections)
+        // Sub-categories (Books)
         if (filteredSubs.isNotEmpty()) {
             item {
                 Text(
                     text = "بخش‌ها و کتاب‌ها (${filteredSubs.size.toPersianDigits()})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
             items(filteredSubs, key = { "cat_${it.id}" }) { sub ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { onSubCategoryClick(sub) }
                         .testTag("subcategory_card_${sub.id}"),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -403,16 +513,25 @@ private fun CategoryPageBody(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = sub.title,
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
                             )
                             if (!sub.description.isNullOrBlank()) {
                                 Text(
@@ -428,7 +547,7 @@ private fun CategoryPageBody(
                             Icon(
                                 imageVector = Icons.Filled.CloudDone,
                                 contentDescription = "آفلاین آماده",
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -458,16 +577,19 @@ private fun CategoryPageBody(
                 Text(
                     text = "اشعار (${filteredPoems.size.toPersianDigits()})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
             itemsIndexed(filteredPoems, key = { _, p -> "poem_${p.id}" }) { index, poem ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { onPoemClick(poem) }
                         .testTag("poem_row_${poem.id}"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -479,27 +601,32 @@ private fun CategoryPageBody(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Text(
-                                text = (index + 1).toPersianDigits(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = (index + 1).toPersianDigits(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = poem.title,
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (!poem.excerpt.isNullOrBlank()) {
                                 Text(
                                     text = poem.excerpt,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = AmiriFontFamily,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -510,7 +637,7 @@ private fun CategoryPageBody(
                             Icon(
                                 imageVector = Icons.Filled.CloudDone,
                                 contentDescription = "ذخیره‌شده برای مطالعه آفلاین",
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -523,5 +650,6 @@ private fun CategoryPageBody(
                 }
             }
         }
+        item { Spacer(modifier = Modifier.height(16.dp)) }
     }
 }

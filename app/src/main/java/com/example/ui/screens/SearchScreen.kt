@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,12 +32,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -43,16 +45,21 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.Poet
 import com.example.domain.model.SearchMode
 import com.example.domain.model.SearchResultItem
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.toPersianDigits
+import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.viewmodel.SearchUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,14 +72,18 @@ fun SearchScreen(
     onSelectPoet: (Poet?) -> Unit,
     onSelectMode: (SearchMode) -> Unit,
     onResultClick: (SearchResultItem) -> Unit,
+    bottomContentPadding: Dp = 96.dp,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(
-                    text = "جستجو در اشعار",
-                    style = MaterialTheme.typography.titleLarge
+                    text = "جستجو در گنجینه",
+                    fontFamily = AmiriFontFamily,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -101,7 +112,13 @@ fun SearchScreen(
                             value = uiState.query,
                             onValueChange = onQueryChange,
                             placeholder = { Text("واژه یا مصرع (مثلاً: مژده، عشق، باران)...") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
                             trailingIcon = {
                                 if (uiState.query.isNotEmpty()) {
                                     IconButton(onClick = { onQueryChange("") }) {
@@ -112,7 +129,12 @@ fun SearchScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("search_query_input")
@@ -120,21 +142,37 @@ fun SearchScreen(
                         Button(
                             onClick = onSearchSubmit,
                             enabled = uiState.query.isNotBlank() && !uiState.isSearching,
-                            modifier = Modifier.testTag("search_submit_button")
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .height(52.dp)
+                                .testTag("search_submit_button")
                         ) {
-                            Text("بگرد")
+                            Text("بگرد", fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    // Search Mode Selector
+                    // Search Mode Pill Selector
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(SearchMode.entries) { mode ->
-                            FilterChip(
-                                selected = uiState.searchMode == mode,
+                            val selected = uiState.searchMode == mode
+                            Surface(
                                 onClick = { onSelectMode(mode) },
-                                label = { Text(mode.labelFa) },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
+                                ),
                                 modifier = Modifier.testTag("search_mode_${mode.name}")
-                            )
+                            ) {
+                                Text(
+                                    text = mode.labelFa,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
 
@@ -142,17 +180,17 @@ fun SearchScreen(
                     if (uiState.poets.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             item {
-                                FilterChip(
+                                SearchFilterPill(
+                                    label = "همه شاعران",
                                     selected = uiState.selectedPoet == null,
-                                    onClick = { onSelectPoet(null) },
-                                    label = { Text("همه شاعران") }
+                                    onClick = { onSelectPoet(null) }
                                 )
                             }
                             items(uiState.poets.take(25), key = { "filter_poet_${it.id}" }) { poet ->
-                                FilterChip(
+                                SearchFilterPill(
+                                    label = poet.name,
                                     selected = uiState.selectedPoet?.id == poet.id,
-                                    onClick = { onSelectPoet(poet) },
-                                    label = { Text(poet.name) }
+                                    onClick = { onSelectPoet(poet) }
                                 )
                             }
                         }
@@ -167,7 +205,7 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 CircularProgressIndicator()
-                                Text("در حال جستجو...")
+                                Text("در حال جستجو در دیوان‌ها...")
                             }
                         }
                     }
@@ -181,15 +219,41 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(32.dp),
+                                .padding(horizontal = 32.dp, vertical = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "عبارتی را بنویسید تا در کل گنجینه آنلاین گنجور یا در اشعار دانلودشده آفلاین جستجو شود.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(64.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "در میان هزاران بیت بگردید",
+                                    fontFamily = AmiriFontFamily,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "عبارتی بنویسید تا هم در سرور آنلاین گنجور و هم در اشعار دانلودشده آفلاین جستجو شود.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                     uiState.results.isEmpty() -> {
@@ -208,28 +272,41 @@ fun SearchScreen(
                     }
                     else -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = bottomContentPadding
+                            ),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             item {
-                                Text(
-                                    text = if (uiState.usedOfflineFallback) {
-                                        "نتایج جستجوی آفلاین (${uiState.results.size.toPersianDigits()} مورد)"
-                                    } else {
-                                        "نتایج جستجوی آنلاین (${uiState.results.size.toPersianDigits()} مورد)"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = if (uiState.usedOfflineFallback) {
+                                            "نتایج آفلاین • ${uiState.results.size.toPersianDigits()} مورد"
+                                        } else {
+                                            "نتایج آنلاین • ${uiState.results.size.toPersianDigits()} مورد"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
                             }
 
                             items(uiState.results, key = { it.poemId }) { item ->
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
                                         .clickable { onResultClick(item) }
                                         .testTag("search_result_${item.poemId}"),
+                                    shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
@@ -247,6 +324,7 @@ fun SearchScreen(
                                             Text(
                                                 text = item.fullTitle,
                                                 style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -254,7 +332,8 @@ fun SearchScreen(
                                             if (item.excerpt.isNotBlank()) {
                                                 Text(
                                                     text = item.excerpt,
-                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontFamily = AmiriFontFamily,
+                                                    style = MaterialTheme.typography.bodyLarge,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -264,7 +343,7 @@ fun SearchScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.CloudDone,
                                                 contentDescription = "موجود در آفلاین",
-                                                tint = MaterialTheme.colorScheme.secondary,
+                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -282,6 +361,7 @@ fun SearchScreen(
                                     OutlinedButton(
                                         onClick = onLoadMore,
                                         enabled = !uiState.isSearching,
+                                        shape = RoundedCornerShape(50),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("search_load_more")
@@ -302,5 +382,26 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        )
     }
 }

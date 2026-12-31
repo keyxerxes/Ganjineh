@@ -36,6 +36,10 @@ class CategoryViewModel(
     private val contentState = MutableStateFlow<CategoryContentState>(CategoryContentState.Loading)
     private val filterText = MutableStateFlow("")
 
+    private var currentPoetRootId: Int? = null
+    private var currentCatId: Int? = null
+    private var lastCompletedKeys = setOf<String>()
+
     val uiState: StateFlow<CategoryScreenState> = combine(
         contentState,
         downloadManager.activeDownloads,
@@ -52,7 +56,27 @@ class CategoryViewModel(
         initialValue = CategoryScreenState()
     )
 
+    init {
+        viewModelScope.launch {
+            downloadManager.activeDownloads.collect { map ->
+                val finishedKeys = map.values.filter { it.isFinished }.map { it.targetKey }.toSet()
+                val newlyFinished = finishedKeys - lastCompletedKeys
+                lastCompletedKeys = finishedKeys
+                if (newlyFinished.isNotEmpty()) {
+                    val activePoetId = (contentState.value as? CategoryContentState.Success)?.page?.poet?.id
+                    val poetFinished = activePoetId != null && OfflineDownloadManager.poetKey(activePoetId) in newlyFinished
+                    val catFinished = currentCatId != null && OfflineDownloadManager.catKey(currentCatId!!) in newlyFinished
+                    if (poetFinished || catFinished) {
+                        reloadCurrentQuietly()
+                    }
+                }
+            }
+        }
+    }
+
     fun loadPoetRoot(poetId: Int) {
+        currentPoetRootId = poetId
+        currentCatId = null
         viewModelScope.launch {
             contentState.value = CategoryContentState.Loading
             repository.loadPoetCategory(poetId)
@@ -66,6 +90,8 @@ class CategoryViewModel(
     }
 
     fun loadCategory(catId: Int, poetIdHint: Int? = null) {
+        currentCatId = catId
+        currentPoetRootId = poetIdHint
         viewModelScope.launch {
             contentState.value = CategoryContentState.Loading
             repository.loadCategory(catId, poetIdHint)
@@ -78,12 +104,26 @@ class CategoryViewModel(
         }
     }
 
+    private suspend fun reloadCurrentQuietly() {
+        val catId = currentCatId
+        val poetId = currentPoetRootId
+        if (catId != null) {
+            repository.loadCategory(catId, poetId).onSuccess {
+                contentState.value = CategoryContentState.Success(it)
+            }
+        } else if (poetId != null) {
+            repository.loadPoetCategory(poetId).onSuccess {
+                contentState.value = CategoryContentState.Success(it)
+            }
+        }
+    }
+
     fun setFilterText(text: String) {
         filterText.value = text
     }
 
-    fun downloadFullPoet(poet: Poet) {
-        downloadManager.downloadPoetAll(poet)
+    fun downloadFullPoet(poet: Poet, forceRefresh: Boolean = false) {
+        downloadManager.downloadPoetAll(poet, forceRefresh = forceRefresh)
     }
 
     fun downloadCategory(poetId: Int, poetName: String, catId: Int, catTitle: String) {

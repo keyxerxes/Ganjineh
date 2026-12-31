@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -67,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +85,7 @@ import com.example.domain.model.RecitationTrack
 import com.example.domain.model.SearchResultItem
 import com.example.domain.model.VerseLayoutType
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.OrnamentalDivider
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.VazirmatnFontFamily
@@ -112,172 +115,197 @@ fun PoemScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(
-                        text = successPoem?.title ?: "در حال بارگذاری شعر...",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {
                     if (successPoem != null) {
+                        Column {
+                            Text(
+                                text = successPoem.poetName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (successPoem.categoryTitle.isNotBlank()) {
+                                Text(
+                                    text = successPoem.categoryTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
                         Text(
-                            text = buildString {
-                                append(successPoem.poetName)
-                                if (successPoem.categoryTitle.isNotBlank()) {
-                                    append(" • ")
-                                    append(successPoem.categoryTitle)
-                                }
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "مطالعه شعر",
+                            style = MaterialTheme.typography.titleMedium
                         )
                     }
-                }
-            },
-            navigationIcon = {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("poem_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "بازگشت"
-                    )
-                }
-            },
-            actions = {
-                if (successPoem != null) {
+                },
+                navigationIcon = {
                     IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.testTag("poem_favorite_button")
+                        onClick = onBack,
+                        modifier = Modifier.testTag("poem_back_button")
                     ) {
                         Icon(
-                            imageVector = if (uiState.isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                            contentDescription = if (uiState.isFavorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها",
-                            tint = if (uiState.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "بازگشت"
                         )
+                    }
+                },
+                actions = {
+                    if (successPoem != null) {
+                        IconButton(
+                            onClick = { showNoteDialog = true },
+                            modifier = Modifier.testTag("poem_note_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EditNote,
+                                contentDescription = "یادداشت شخصی"
+                            )
+                        }
+                        IconButton(
+                            onClick = { shareText(context, "${successPoem.fullTitle}\n\n${successPoem.plainText}") },
+                            modifier = Modifier.testTag("poem_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "اشتراک‌گذاری شعر"
+                            )
+                        }
                     }
                     IconButton(
-                        onClick = { showNoteDialog = true },
-                        modifier = Modifier.testTag("poem_note_button")
+                        onClick = onOpenAppearanceSettings,
+                        modifier = Modifier.testTag("poem_appearance_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.EditNote,
-                            contentDescription = "یادداشت شخصی"
+                            imageVector = Icons.Outlined.Palette,
+                            contentDescription = "تنظیمات مطالعه"
                         )
                     }
-                    IconButton(
-                        onClick = { shareText(context, "${successPoem.fullTitle}\n\n${successPoem.plainText}") },
-                        modifier = Modifier.testTag("poem_share_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Share,
-                            contentDescription = "اشتراک‌گذاری شعر"
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onOpenAppearanceSettings,
-                    modifier = Modifier.testTag("poem_appearance_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Palette,
-                        contentDescription = "تنظیمات مطالعه"
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
-        )
 
-        AnimatedVisibility(visible = copiedNotice != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
+            AnimatedVisibility(visible = copiedNotice != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    Text(
-                        text = copiedNotice.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    TextButton(onClick = { copiedNotice = null }) {
-                        Text("بستن")
-                    }
-                }
-            }
-        }
-
-        // Active Audio Player Banner
-        if (successPoem != null && uiState.audioState.poemId == successPoem.id && uiState.audioState.track != null) {
-            AudioPlayerBar(
-                audioState = uiState.audioState,
-                onTogglePlayPause = onToggleAudioPlayPause,
-                onSeek = onSeekAudio,
-                onStop = onStopAudio
-            )
-        }
-
-        when (val content = uiState.content) {
-            is PoemContentState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator()
-                        Text("در حال بارگذاری ابیات...")
+                        Text(
+                            text = copiedNotice.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        TextButton(onClick = { copiedNotice = null }) {
+                            Text("بستن")
+                        }
                     }
                 }
             }
-            is PoemContentState.Error -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ErrorRetryCard(message = content.message, onRetry = onRetry)
+
+            // Active Audio Player Bar
+            if (successPoem != null && uiState.audioState.poemId == successPoem.id && uiState.audioState.track != null) {
+                AudioPlayerBar(
+                    audioState = uiState.audioState,
+                    onTogglePlayPause = onToggleAudioPlayPause,
+                    onSeek = onSeekAudio,
+                    onStop = onStopAudio
+                )
+            }
+
+            when (val content = uiState.content) {
+                is PoemContentState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator()
+                            Text("در حال بارگذاری ابیات...")
+                        }
+                    }
+                }
+                is PoemContentState.Error -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ErrorRetryCard(message = content.message, onRetry = onRetry)
+                    }
+                }
+                is PoemContentState.Success -> {
+                    val poem = content.poem
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        PoemDetailContent(
+                            poem = poem,
+                            settings = readerSettings,
+                            personalNote = uiState.favoriteEntry?.personalNote.orEmpty(),
+                            activeCoupletIndex = if (uiState.audioState.poemId == poem.id) {
+                                uiState.audioState.activeCoupletIndex
+                            } else null,
+                            activeTrackId = if (uiState.audioState.poemId == poem.id) {
+                                uiState.audioState.track?.id
+                            } else null,
+                            isAudioPlaying = uiState.audioState.isPlaying,
+                            similarPoems = uiState.similarPoems,
+                            isLoadingSimilar = uiState.isLoadingSimilar,
+                            onCopyCouplet = { text ->
+                                copyToClipboard(context, text)
+                                copiedNotice = "بیت در حافظه کپی شد"
+                            },
+                            onShareCouplet = { text ->
+                                shareText(context, "$text\n— ${poem.poetName}")
+                            },
+                            onPlayRecitation = onPlayRecitation,
+                            onNavigatePoem = onNavigatePoem,
+                            onLoadSimilarPoems = onLoadSimilarPoems,
+                            onEditNote = { showNoteDialog = true },
+                            modifier = Modifier.widthIn(max = 840.dp)
+                        )
+                    }
                 }
             }
-            is PoemContentState.Success -> {
-                val poem = content.poem
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    PoemDetailContent(
-                        poem = poem,
-                        settings = readerSettings,
-                        personalNote = uiState.favoriteEntry?.personalNote.orEmpty(),
-                        activeCoupletIndex = if (uiState.audioState.poemId == poem.id) {
-                            uiState.audioState.activeCoupletIndex
-                        } else null,
-                        activeTrackId = if (uiState.audioState.poemId == poem.id) {
-                            uiState.audioState.track?.id
-                        } else null,
-                        isAudioPlaying = uiState.audioState.isPlaying,
-                        similarPoems = uiState.similarPoems,
-                        isLoadingSimilar = uiState.isLoadingSimilar,
-                        onCopyCouplet = { text ->
-                            copyToClipboard(context, text)
-                            copiedNotice = "بیت در حافظه کپی شد"
-                        },
-                        onShareCouplet = { text ->
-                            shareText(context, "$text\n— ${poem.poetName}")
-                        },
-                        onPlayRecitation = onPlayRecitation,
-                        onNavigatePoem = onNavigatePoem,
-                        onLoadSimilarPoems = onLoadSimilarPoems,
-                        onEditNote = { showNoteDialog = true },
-                        modifier = Modifier.widthIn(max = 840.dp)
-                    )
-                }
-            }
+        }
+
+        // Sleek Floating Bottom Reader Action Bar
+        if (successPoem != null) {
+            val isThisPoemPlaying = uiState.audioState.poemId == successPoem.id && uiState.audioState.isPlaying
+            val hasRecitations = successPoem.recitations.isNotEmpty()
+            FloatingReaderBar(
+                canGoPrev = successPoem.prevPoemId != null,
+                canGoNext = successPoem.nextPoemId != null,
+                isFavorite = uiState.isFavorite,
+                hasAudio = hasRecitations,
+                isAudioPlaying = isThisPoemPlaying,
+                onPrev = { successPoem.prevPoemId?.let(onNavigatePoem) },
+                onNext = { successPoem.nextPoemId?.let(onNavigatePoem) },
+                onToggleFavorite = onToggleFavorite,
+                onToggleAudio = {
+                    if (uiState.audioState.poemId == successPoem.id && uiState.audioState.track != null) {
+                        onToggleAudioPlayPause()
+                    } else {
+                        successPoem.recitations.firstOrNull()?.let(onPlayRecitation)
+                    }
+                },
+                onOpenAppearance = onOpenAppearanceSettings,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            )
         }
     }
 
@@ -290,6 +318,98 @@ fun PoemScreen(
                 showNoteDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun FloatingReaderBar(
+    canGoPrev: Boolean,
+    canGoNext: Boolean,
+    isFavorite: Boolean,
+    hasAudio: Boolean,
+    isAudioPlaying: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleAudio: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.widthIn(max = 380.dp),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shadowElevation = 10.dp,
+        tonalElevation = 6.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            IconButton(
+                onClick = onPrev,
+                enabled = canGoPrev,
+                modifier = Modifier.testTag("prev_poem_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "شعر قبلی"
+                )
+            }
+
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("poem_favorite_button")
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    contentDescription = if (isFavorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها",
+                    tint = if (isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (hasAudio) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    IconButton(
+                        onClick = onToggleAudio,
+                        modifier = Modifier.testTag("floating_audio_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isAudioPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = "پخش خوانش صوتی",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = onOpenAppearance,
+                modifier = Modifier.testTag("floating_appearance_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Palette,
+                    contentDescription = "قلم و تم"
+                )
+            }
+
+            IconButton(
+                onClick = onNext,
+                enabled = canGoNext,
+                modifier = Modifier.testTag("next_poem_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "شعر بعدی"
+                )
+            }
+        }
     }
 }
 
@@ -316,90 +436,93 @@ private fun PoemDetailContent(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Classic Poem Header Card
+        // Sanctuary Title Block
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = poem.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = poem.fullTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    if (poem.isDownloaded) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                if (poem.isDownloaded) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CloudDone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "ذخیره‌شده برای مطالعه آفلاین",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "موجود در حافظه آفلاین",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
                 }
+                Text(
+                    text = poem.title,
+                    fontFamily = AmiriFontFamily,
+                    fontSize = 26.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = poem.fullTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                OrnamentalDivider(modifier = Modifier.padding(horizontal = 36.dp))
             }
         }
 
-        // Poem Couplets & Verses
+        // Poem Couplets Manuscript Card
         item {
             Card(
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 18.dp)
+                        .padding(horizontal = 18.dp, vertical = 22.dp)
                 ) {
                     val useWideCouplets = settings.sideBySideCouplets && maxWidth >= 520.dp
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         poem.blocks.forEachIndexed { idx, block ->
                             val isHighlighted = activeCoupletIndex != null && activeCoupletIndex == block.coupletIndex
-                            val bgColor = if (isHighlighted) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
+                            val bgColor by animateColorAsState(
+                                targetValue = if (isHighlighted) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                label = "coupletHighlight"
+                            )
 
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(bgColor)
                                     .clickable { selectedCoupletForMenu = block }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 8.dp, vertical = 8.dp)
                             ) {
                                 when (block.layoutType) {
                                     VerseLayoutType.HEMIS_PAIR -> {
@@ -412,24 +535,25 @@ private fun PoemDetailContent(
                                                     Text(
                                                         text = (idx + 1).toPersianDigits(),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.width(26.dp)
+                                                        color = MaterialTheme.colorScheme.tertiary,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.width(28.dp)
                                                     )
                                                 }
                                                 Text(
                                                     text = block.firstText,
                                                     fontFamily = poemFontFamily,
                                                     fontSize = settings.poemFontSizeSp.sp,
-                                                    lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                    lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                     modifier = Modifier.weight(1f),
                                                     textAlign = TextAlign.Start
                                                 )
-                                                Spacer(modifier = Modifier.width(16.dp))
+                                                Spacer(modifier = Modifier.width(18.dp))
                                                 Text(
                                                     text = block.secondText.orEmpty(),
                                                     fontFamily = poemFontFamily,
                                                     fontSize = settings.poemFontSizeSp.sp,
-                                                    lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                    lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                     modifier = Modifier.weight(1f),
                                                     textAlign = TextAlign.Start
                                                 )
@@ -443,21 +567,22 @@ private fun PoemDetailContent(
                                                     Text(
                                                         text = (idx + 1).toPersianDigits(),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        color = MaterialTheme.colorScheme.tertiary,
+                                                        fontWeight = FontWeight.Bold,
                                                         modifier = Modifier
-                                                            .padding(top = 8.dp)
+                                                            .padding(top = 10.dp)
                                                             .width(24.dp)
                                                     )
                                                 }
                                                 Column(
                                                     modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     Text(
                                                         text = block.firstText,
                                                         fontFamily = poemFontFamily,
                                                         fontSize = settings.poemFontSizeSp.sp,
-                                                        lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                        lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                         modifier = Modifier.fillMaxWidth(),
                                                         textAlign = TextAlign.Start
                                                     )
@@ -466,7 +591,7 @@ private fun PoemDetailContent(
                                                             text = block.secondText,
                                                             fontFamily = poemFontFamily,
                                                             fontSize = settings.poemFontSizeSp.sp,
-                                                            lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                            lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .padding(start = 18.dp),
@@ -487,7 +612,7 @@ private fun PoemDetailContent(
                                                 text = block.firstText,
                                                 fontFamily = poemFontFamily,
                                                 fontSize = settings.poemFontSizeSp.sp,
-                                                lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 textAlign = TextAlign.Center
                                             )
@@ -496,7 +621,7 @@ private fun PoemDetailContent(
                                                     text = block.secondText,
                                                     fontFamily = poemFontFamily,
                                                     fontSize = settings.poemFontSizeSp.sp,
-                                                    lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                                    lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     textAlign = TextAlign.Center
                                                 )
@@ -508,7 +633,7 @@ private fun PoemDetailContent(
                                             text = block.firstText,
                                             fontFamily = poemFontFamily,
                                             fontSize = settings.poemFontSizeSp.sp,
-                                            lineHeight = (settings.poemFontSizeSp * 1.75f).sp,
+                                            lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -517,7 +642,7 @@ private fun PoemDetailContent(
                                             text = block.firstText,
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 fontSize = (settings.poemFontSizeSp - 1f).coerceAtLeast(14f).sp,
-                                                lineHeight = (settings.poemFontSizeSp * 1.8f).sp
+                                                lineHeight = (settings.poemFontSizeSp * 1.9f).sp
                                             ),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.fillMaxWidth()
@@ -527,7 +652,7 @@ private fun PoemDetailContent(
                             }
                             if (idx < poem.blocks.lastIndex) {
                                 HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                 )
                             }
                         }
@@ -536,17 +661,21 @@ private fun PoemDetailContent(
             }
         }
 
-        // Personal Offline Note
+        // Personal Note Card
         if (personalNote.isNotBlank()) {
             item {
                 Card(
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.clickable(onClick = onEditNote)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onEditNote)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "یادداشت شخصی شما",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Text(
@@ -559,75 +688,21 @@ private fun PoemDetailContent(
             }
         }
 
-        // Next / Previous Poem Navigation (like Ganjoor.net)
-        if (poem.prevPoemId != null || poem.nextPoemId != null) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (poem.prevPoemId != null) {
-                        OutlinedButton(
-                            onClick = { onNavigatePoem(poem.prevPoemId) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("prev_poem_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = poem.prevPoemTitle ?: "شعر قبلی",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    if (poem.nextPoemId != null) {
-                        OutlinedButton(
-                            onClick = { onNavigatePoem(poem.nextPoemId) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("next_poem_button")
-                        ) {
-                            Text(
-                                text = poem.nextPoemTitle ?: "شعر بعدی",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // Audio Recitations Section (Avaye Ganjoor)
+        // Audio Recitations Section
         if (poem.recitations.isNotEmpty()) {
             item {
                 Card(
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.GraphicEq,
@@ -636,14 +711,19 @@ private fun PoemDetailContent(
                             )
                             Text(
                                 text = "خوانش‌های صوتی (${poem.recitations.size.toPersianDigits()})",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                         poem.recitations.forEach { track ->
                             val isThisPlaying = activeTrackId == track.id && isAudioPlaying
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isThisPlaying) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onPlayRecitation(track) }
@@ -654,15 +734,25 @@ private fun PoemDetailContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = if (isThisPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = "پخش خوانش",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isThisPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                                contentDescription = "پخش خوانش",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = track.artist,
-                                            style = MaterialTheme.typography.titleSmall
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = track.title,
@@ -684,18 +774,20 @@ private fun PoemDetailContent(
         if (!poem.metre.isNullOrBlank() || !poem.rhymeLetters.isNullOrBlank() || !poem.poemFormat.isNullOrBlank() || !poem.poemSummary.isNullOrBlank()) {
             item {
                 Card(
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "اطلاعات ادبی و عروضی",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         poem.poemFormat?.takeIf { it.isNotBlank() }?.let {
@@ -714,7 +806,8 @@ private fun PoemDetailContent(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
                                 text = "خلاصه و برگردان:",
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = summary,
@@ -727,6 +820,7 @@ private fun PoemDetailContent(
                             OutlinedButton(
                                 onClick = onLoadSimilarPoems,
                                 enabled = !isLoadingSimilar,
+                                shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("load_similar_poems_button")
@@ -738,7 +832,7 @@ private fun PoemDetailContent(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text("نمایش اشعار هم‌وزن و هم‌قافیه در گنجور")
+                                Text("نمایش اشعار هم‌وزن و هم‌قافیه")
                             }
                         }
 
@@ -746,17 +840,18 @@ private fun PoemDetailContent(
                             HorizontalDivider()
                             Text(
                                 text = "اشعار هم‌وزن (${similarPoems.size.toPersianDigits()})",
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
                             similarPoems.take(8).forEach { sim ->
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onNavigatePoem(sim.poemId) },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                         Text(
                                             text = sim.fullTitle,
                                             style = MaterialTheme.typography.labelLarge,
@@ -765,7 +860,8 @@ private fun PoemDetailContent(
                                         if (sim.excerpt.isNotBlank()) {
                                             Text(
                                                 text = sim.excerpt,
-                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = AmiriFontFamily,
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -783,13 +879,14 @@ private fun PoemDetailContent(
         if (poem.comments.isNotEmpty()) {
             item {
                 Card(
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -803,7 +900,8 @@ private fun PoemDetailContent(
                             )
                             Text(
                                 text = "حاشیه‌ها (${poem.comments.size.toPersianDigits()})",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                         poem.comments.forEach { comment ->
@@ -813,8 +911,6 @@ private fun PoemDetailContent(
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
     selectedCoupletForMenu?.let { block ->
@@ -825,7 +921,8 @@ private fun PoemDetailContent(
         }
         AlertDialog(
             onDismissRequest = { selectedCoupletForMenu = null },
-            title = { Text("عملیات روی بیت", style = MaterialTheme.typography.titleMedium) },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("عملیات روی بیت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     text = fullCoupletText,
@@ -834,7 +931,8 @@ private fun PoemDetailContent(
                 )
             },
             confirmButton = {
-                TextButton(
+                Button(
+                    shape = RoundedCornerShape(50),
                     onClick = {
                         onCopyCouplet(fullCoupletText)
                         selectedCoupletForMenu = null
@@ -883,7 +981,7 @@ private fun MetaInfoRow(label: String, value: String) {
 @Composable
 private fun CommentCard(comment: PoemComment) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -898,6 +996,7 @@ private fun CommentCard(comment: PoemComment) {
                 Text(
                     text = comment.authorName,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (comment.date.isNotBlank()) {
@@ -933,7 +1032,10 @@ private fun AudioPlayerBar(
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         tonalElevation = 4.dp,
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(
@@ -955,6 +1057,7 @@ private fun AudioPlayerBar(
                     Text(
                         text = audioState.track?.artist ?: "خوانش صوتی",
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -994,7 +1097,8 @@ private fun PersonalNoteDialog(
     var noteText by remember { mutableStateOf(initialNote) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("یادداشت شخصی برای این شعر") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("یادداشت شخصی برای این شعر", fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
                 value = noteText,
@@ -1002,6 +1106,7 @@ private fun PersonalNoteDialog(
                 placeholder = { Text("برداشت یا یادداشت خود را بنویسید...") },
                 minLines = 3,
                 maxLines = 6,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("personal_note_input")
@@ -1010,9 +1115,10 @@ private fun PersonalNoteDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(noteText) },
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.testTag("save_note_button")
             ) {
-                Text("ذخیره در علاقه‌مندی‌ها")
+                Text("ذخیره")
             }
         },
         dismissButton = {
@@ -1032,7 +1138,7 @@ private fun formatDuration(ms: Long): String {
 
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Ganjoor Verse", text))
+    cm.setPrimaryClip(ClipData.newPlainText("Ganjineh Verse", text))
 }
 
 private fun shareText(context: Context, text: String) {

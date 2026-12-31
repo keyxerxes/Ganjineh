@@ -27,16 +27,21 @@ object GanjoorMapper {
         PoetEntity(
             id = dto.id,
             name = dto.name.ifBlank { "شاعر ناشناس" },
-            nickname = dto.nickname,
-            description = dto.description,
-            fullUrl = dto.fullUrl,
-            imageUrl = NetworkModule.resolveGanjoorUrl(dto.imageUrl),
-            rootCatId = dto.rootCatId,
-            birthYearLHijri = dto.birthYearInLHijri,
-            deathYearLHijri = dto.deathYearInLHijri,
+            nickname = dto.nickname ?: existing?.nickname,
+            description = dto.description ?: existing?.description,
+            fullUrl = dto.fullUrl ?: existing?.fullUrl,
+            imageUrl = NetworkModule.resolveGanjoorUrl(dto.imageUrl) ?: existing?.imageUrl,
+            rootCatId = if (dto.rootCatId != 0) dto.rootCatId else (existing?.rootCatId ?: 0),
+            birthYearLHijri = dto.birthYearInLHijri ?: existing?.birthYearLHijri,
+            deathYearLHijri = dto.deathYearInLHijri ?: existing?.deathYearLHijri,
             downloadStatus = existing?.downloadStatus ?: DownloadStatus.NONE.name,
             downloadedPoemCount = existing?.downloadedPoemCount ?: 0,
-            lastUpdatedMillis = System.currentTimeMillis()
+            lastUpdatedMillis = System.currentTimeMillis(),
+            gdbDownloadUrl = existing?.gdbDownloadUrl,
+            gdbSizeBytes = existing?.gdbSizeBytes ?: 0L,
+            remotePubDate = existing?.remotePubDate,
+            installedPubDate = existing?.installedPubDate,
+            localAvatarPath = existing?.localAvatarPath
         )
 
     fun poetEntityToDomain(entity: PoetEntity): Poet =
@@ -51,7 +56,12 @@ object GanjoorMapper {
             birthYearLHijri = entity.birthYearLHijri,
             deathYearLHijri = entity.deathYearLHijri,
             downloadStatus = DownloadStatus.fromString(entity.downloadStatus),
-            downloadedPoemCount = entity.downloadedPoemCount
+            downloadedPoemCount = entity.downloadedPoemCount,
+            gdbDownloadUrl = entity.gdbDownloadUrl,
+            gdbSizeBytes = entity.gdbSizeBytes,
+            remotePubDate = entity.remotePubDate,
+            installedPubDate = entity.installedPubDate,
+            localAvatarPath = entity.localAvatarPath
         )
 
     fun poetDtoToDomain(dto: GanjoorPoetDto, existing: PoetEntity? = null): Poet =

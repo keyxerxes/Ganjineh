@@ -11,6 +11,14 @@ enum class DownloadStatus {
     }
 }
 
+enum class PoetFilterTab(val labelFa: String) {
+    ALL("همه شاعران"),
+    FEATURED("برگزیدگان"),
+    COMPACT("کم‌حجم (< ۱ MB)"),
+    OFFLINE("آفلاین"),
+    UPDATES("آپدیت موجود")
+}
+
 data class Poet(
     val id: Int,
     val name: String,
@@ -22,8 +30,24 @@ data class Poet(
     val birthYearLHijri: Int?,
     val deathYearLHijri: Int?,
     val downloadStatus: DownloadStatus,
-    val downloadedPoemCount: Int
-)
+    val downloadedPoemCount: Int,
+    val gdbDownloadUrl: String? = null,
+    val gdbSizeBytes: Long = 0L,
+    val remotePubDate: String? = null,
+    val installedPubDate: String? = null,
+    val localAvatarPath: String? = null
+) {
+    val hasPoemUpdate: Boolean
+        get() = !installedPubDate.isNullOrBlank() &&
+            !remotePubDate.isNullOrBlank() &&
+            remotePubDate > installedPubDate
+
+    val preferredAvatarModel: String?
+        get() = localAvatarPath?.takeIf { it.isNotBlank() } ?: imageUrl
+
+    val hasFastPackage: Boolean
+        get() = !gdbDownloadUrl.isNullOrBlank()
+}
 
 data class BreadcrumbItem(
     val id: Int,
@@ -124,13 +148,16 @@ data class DownloadTaskProgress(
     val totalPoems: Int,
     val currentPoemTitle: String = "",
     val isFinished: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val isPackageMode: Boolean = false
 )
 
 enum class SearchMode(val labelFa: String) {
-    AUTO("خودکار (آنلاین / آفلاین)"),
-    ONLINE("فقط آنلاین (کل گنجور)"),
-    OFFLINE("فقط آفلاین (دانلودشده)")
+    AUTO("خودکار"),
+    ONLINE("آنلاین (کل گنجور)"),
+    OFFLINE("آفلاین (ذخیره‌شده)")
 }
 
 data class SearchResultItem(

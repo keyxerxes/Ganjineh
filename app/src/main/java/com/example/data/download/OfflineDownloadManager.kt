@@ -1,7 +1,9 @@
 package com.example.data.download
 
+import android.content.Context
 import com.example.data.local.CategoryEntity
 import com.example.data.local.GanjoorDao
+import com.example.data.local.GanjoorDatabase
 import com.example.data.remote.GanjoorApiService
 import com.example.data.remote.GanjoorCatDto
 import com.example.data.repository.GanjoorMapper
@@ -26,38 +28,144 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicInteger
 
 class OfflineDownloadManager(
+    appContext: Context,
+    database: GanjoorDatabase,
     private val api: GanjoorApiService,
     private val dao: GanjoorDao
 ) {
+    private val gdbImporter = GdbPackageImporter(appContext.applicationContext, database)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runningJobs = mutableMapOf<String, Job>()
 
     private val _activeDownloads = MutableStateFlow<Map<String, DownloadTaskProgress>>(emptyMap())
     val activeDownloads: StateFlow<Map<String, DownloadTaskProgress>> = _activeDownloads.asStateFlow()
 
-    fun downloadPoetAll(poet: Poet) {
+    /**
+     * Downloads or updates a poet's complete works.
+     * Primary path: ultra-fast official Ganjoor `.gdb` zip package (< 1 MB for most poets).
+     * Fallback path: REST API tree download if no GDB package URL is available.
+     */
+    fun downloadPoetAll(poet: Poet, forceRefresh: Boolean = false) {
         val key = poetKey(poet.id)
         if (runningJobs[key]?.isActive == true) return
 
         val job = scope.launch {
             try {
+                // Ensure we have the latest GDB metadata if missing
+                val resolvedPoet = resolveLatestPoetMeta(poet, forceRefresh)
+
+                if (!resolvedPoet.gdbDownloadUrl.isNullOrBlank()) {
+                    val isUpdate = resolvedPoet.hasPoemUpdate || forceRefresh
+                    val title = if (isUpdate) {
+                        "بروزرسانی دیوان ${resolvedPoet.name}"
+                    } else {
+                        "دیوان ${resolvedPoet.name}"
+                    }
+                    try {
+                        updateProgress(
+                            DownloadTaskProgress(
+                                targetKey = key,
+                                title = title,
+                                poetId = resolvedPoet.id,
+                                catId = resolvedPoet.rootCatId,
+                                completedPoems = 0,
+                                totalPoems = 0,
+                                currentPoemTitle = "شروع دریافت بسته فشرده...",
+                                bytesDownloaded = 0L,
+                                totalBytes = resolvedPoet.gdbSizeBytes,
+                                isPackageMode = true
+                            )
+                        )
+                        val result = gdbImporter.downloadAndImport(
+                            poet = resolvedPoet,
+                            onDownloadProgress = { read, total ->
+                                updateProgress(
+                                    DownloadTaskProgress(
+                                        targetKey = key,
+                                        title = title,
+                                        poetId = resolvedPoet.id,
+                                        catId = resolvedPoet.rootCatId,
+                                        completedPoems = 0,
+                                        totalPoems = 0,
+                                        currentPoemTitle = "در حال دریافت بسته فشرده...",
+                                        bytesDownloaded = read,
+                                        totalBytes = if (total > 0L) total else resolvedPoet.gdbSizeBytes,
+                                        isPackageMode = true
+                                    )
+                                )
+                            },
+                            onStageChanged = { stage, donePoems, totalPoems ->
+                                updateProgress(
+                                    DownloadTaskProgress(
+                                        targetKey = key,
+                                        title = title,
+                                        poetId = resolvedPoet.id,
+                                        catId = resolvedPoet.rootCatId,
+                                        completedPoems = donePoems,
+                                        totalPoems = totalPoems,
+                                        currentPoemTitle = stage,
+                                        bytesDownloaded = resolvedPoet.gdbSizeBytes,
+                                        totalBytes = resolvedPoet.gdbSizeBytes,
+                                        isPackageMode = totalPoems == 0
+                                    )
+                                )
+                            }
+                        )
+                        updateProgress(
+                            DownloadTaskProgress(
+                                targetKey = key,
+                                title = title,
+                                poetId = resolvedPoet.id,
+                                catId = resolvedPoet.rootCatId,
+                                completedPoems = result.poemCount,
+                                totalPoems = result.poemCount,
+                                currentPoemTitle = "${result.poemCount} شعر با موفقیت ذخیره شد",
+                                isFinished = true,
+                                bytesDownloaded = resolvedPoet.gdbSizeBytes,
+                                totalBytes = resolvedPoet.gdbSizeBytes,
+                                isPackageMode = false
+                            )
+                        )
+                        return@launch
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (gdbError: Exception) {
+                        // Fall back cleanly to REST API only when the poet has no prior full install
+                        if (forceRefresh || resolvedPoet.downloadStatus == DownloadStatus.COMPLETE) {
+                            throw gdbError
+                        }
+                        updateProgress(
+                            DownloadTaskProgress(
+                                targetKey = key,
+                                title = "دیوان ${resolvedPoet.name}",
+                                poetId = resolvedPoet.id,
+                                catId = resolvedPoet.rootCatId,
+                                completedPoems = 0,
+                                totalPoems = 0,
+                                currentPoemTitle = "تلاش با روش جایگزین (دریافت آنلاین)..."
+                            )
+                        )
+                    }
+                }
+
+                // Fallback REST API download
                 updateProgress(
                     DownloadTaskProgress(
                         targetKey = key,
-                        title = "کل آثار ${poet.name}",
-                        poetId = poet.id,
-                        catId = poet.rootCatId,
+                        title = "کل آثار ${resolvedPoet.name}",
+                        poetId = resolvedPoet.id,
+                        catId = resolvedPoet.rootCatId,
                         completedPoems = 0,
                         totalPoems = 0,
                         currentPoemTitle = "در حال دریافت فهرست کتاب‌ها..."
                     )
                 )
-                val poetComplete = api.getPoetById(poet.id)
+                val poetComplete = api.getPoetById(resolvedPoet.id)
                 val rootCat = poetComplete.cat ?: error("فهرست کتاب‌های شاعر دریافت نشد")
                 executeCategoryTreeDownload(
                     key = key,
-                    title = "کل آثار ${poet.name}",
-                    poetId = poet.id,
+                    title = "کل آثار ${resolvedPoet.name}",
+                    poetId = resolvedPoet.id,
                     rootCat = rootCat,
                     markPoetComplete = true
                 )
@@ -65,12 +173,49 @@ class OfflineDownloadManager(
                 removeProgress(key)
                 throw e
             } catch (e: Exception) {
-                setError(key, "کل آثار ${poet.name}", poet.id, poet.rootCatId, e.message ?: "خطا در دانلود")
+                setError(
+                    key,
+                    "دیوان ${poet.name}",
+                    poet.id,
+                    poet.rootCatId,
+                    e.message ?: "خطا در دانلود"
+                )
             } finally {
                 runningJobs.remove(key)
             }
         }
         runningJobs[key] = job
+    }
+
+    fun updateAllOutdatedPoets(poets: List<Poet>) {
+        val targets = poets.filter { it.hasPoemUpdate || (it.downloadStatus == DownloadStatus.COMPLETE && it.hasFastPackage && it.installedPubDate.isNullOrBlank()) }
+        if (targets.isEmpty()) return
+        targets.forEach { poet ->
+            downloadPoetAll(poet, forceRefresh = true)
+        }
+    }
+
+    private suspend fun resolveLatestPoetMeta(poet: Poet, forceRefresh: Boolean): Poet {
+        val existing = dao.getPoetById(poet.id)?.let(GanjoorMapper::poetEntityToDomain) ?: poet
+        if (!existing.gdbDownloadUrl.isNullOrBlank() && !forceRefresh) {
+            return existing
+        }
+        val catalog = GdbCatalogParser.fetchCatalog().getOrNull() ?: return existing
+        val match = catalog.firstOrNull { it.poetId == poet.id } ?: return existing
+        dao.updatePoetGdbMeta(
+            poetId = match.poetId,
+            catId = match.catId,
+            downloadUrl = match.downloadUrl,
+            sizeBytes = match.fileSizeBytes,
+            pubDate = match.pubDate,
+            imageUrl = match.imageUrl
+        )
+        return dao.getPoetById(poet.id)?.let(GanjoorMapper::poetEntityToDomain) ?: existing.copy(
+            gdbDownloadUrl = match.downloadUrl,
+            gdbSizeBytes = match.fileSizeBytes,
+            remotePubDate = match.pubDate,
+            imageUrl = existing.imageUrl ?: match.imageUrl
+        )
     }
 
     fun downloadCategory(poetId: Int, poetName: String, catId: Int, catTitle: String) {
@@ -118,6 +263,10 @@ class OfflineDownloadManager(
         removeProgress(targetKey)
     }
 
+    fun dismissDownloadBanner(targetKey: String) {
+        removeProgress(targetKey)
+    }
+
     suspend fun deletePoetDownloads(poetId: Int) {
         cancelDownload(poetKey(poetId))
         dao.removePoetDownloads(poetId)
@@ -130,6 +279,9 @@ class OfflineDownloadManager(
         val remaining = dao.countDownloadedPoemsForPoet(poetId)
         val status = if (remaining > 0) DownloadStatus.PARTIAL.name else DownloadStatus.NONE.name
         dao.updatePoetDownloadStats(poetId, status, remaining)
+        if (remaining == 0) {
+            dao.clearInstalledPubDate(poetId)
+        }
     }
 
     private suspend fun executeCategoryTreeDownload(
@@ -197,7 +349,7 @@ class OfflineDownloadManager(
         }
 
         val completedCounter = AtomicInteger(0)
-        val semaphore = Semaphore(3)
+        val semaphore = Semaphore(4)
 
         coroutineScope {
             poemIdsWithTitles.entries.map { (poemId, poemTitle) ->

@@ -20,6 +20,9 @@ interface GanjoorDao {
     @Query("SELECT * FROM poets WHERE id = :poetId")
     suspend fun getPoetById(poetId: Int): PoetEntity?
 
+    @Query("SELECT * FROM poets")
+    suspend fun getAllPoetsOnce(): List<PoetEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPoets(poets: List<PoetEntity>)
 
@@ -28,6 +31,51 @@ interface GanjoorDao {
 
     @Query("UPDATE poets SET downloadStatus = :status, downloadedPoemCount = :count, lastUpdatedMillis = :updatedAt WHERE id = :poetId")
     suspend fun updatePoetDownloadStats(poetId: Int, status: String, count: Int, updatedAt: Long = System.currentTimeMillis())
+
+    @Query(
+        """
+        UPDATE poets SET
+            downloadStatus = :status,
+            downloadedPoemCount = :count,
+            installedPubDate = :installedPubDate,
+            localAvatarPath = COALESCE(:localAvatarPath, localAvatarPath),
+            description = COALESCE(:description, description),
+            lastUpdatedMillis = :updatedAt
+        WHERE id = :poetId
+        """
+    )
+    suspend fun updatePoetAfterGdbImport(
+        poetId: Int,
+        status: String,
+        count: Int,
+        installedPubDate: String?,
+        localAvatarPath: String?,
+        description: String?,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        """
+        UPDATE poets SET
+            gdbDownloadUrl = :downloadUrl,
+            gdbSizeBytes = :sizeBytes,
+            remotePubDate = :pubDate,
+            imageUrl = COALESCE(:imageUrl, imageUrl),
+            rootCatId = CASE WHEN rootCatId = 0 THEN :catId ELSE rootCatId END
+        WHERE id = :poetId
+        """
+    )
+    suspend fun updatePoetGdbMeta(
+        poetId: Int,
+        catId: Int,
+        downloadUrl: String,
+        sizeBytes: Long,
+        pubDate: String?,
+        imageUrl: String?
+    )
+
+    @Query("UPDATE poets SET localAvatarPath = :path WHERE id = :poetId")
+    suspend fun updatePoetLocalAvatar(poetId: Int, path: String)
 
     // --- Categories ---
     @Query("SELECT * FROM categories WHERE id = :catId")
@@ -117,8 +165,18 @@ interface GanjoorDao {
     suspend fun removePoetDownloads(poetId: Int) {
         deleteDownloadedPoemsForPoet(poetId)
         clearCategoryDownloadsForPoet(poetId)
-        updatePoetDownloadStats(poetId, "NONE", 0)
+        updatePoetAfterGdbImport(
+            poetId = poetId,
+            status = "NONE",
+            count = 0,
+            installedPubDate = null,
+            localAvatarPath = null,
+            description = null
+        )
     }
+
+    @Query("UPDATE poets SET installedPubDate = NULL WHERE id = :poetId")
+    suspend fun clearInstalledPubDate(poetId: Int)
 
     // --- Favorites & Notes ---
     @Query("SELECT * FROM favorites ORDER BY addedAtMillis DESC")

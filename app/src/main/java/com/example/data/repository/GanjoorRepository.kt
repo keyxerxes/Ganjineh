@@ -1,5 +1,10 @@
 package com.example.data.repository
 
+import android.content.Context
+import coil.Coil
+import coil.request.ImageRequest
+import com.example.data.download.GdbCatalogEntry
+import com.example.data.download.GdbCatalogParser
 import com.example.data.local.FaalHistoryEntity
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.GanjoorDao
@@ -15,11 +20,14 @@ import com.example.domain.model.Poet
 import com.example.domain.model.SearchMode
 import com.example.domain.model.SearchResultItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 class GanjoorRepository(
+    private val appContext: Context,
     private val api: GanjoorApiService,
     private val dao: GanjoorDao
 ) {
@@ -41,14 +49,132 @@ class GanjoorRepository(
 
     suspend fun refreshPoets(): Result<List<Poet>> = withContext(Dispatchers.IO) {
         runCatching {
-            val remotePoets = api.getPoets()
-                .filter { it.published != false }
-            val entities = remotePoets.map { dto ->
-                val existing = dao.getPoetById(dto.id)
-                GanjoorMapper.poetDtoToEntity(dto, existing)
+            val (remotePoetsResult, catalogResult) = coroutineScope {
+                val apiDeferred = async { runCatching { api.getPoets().filter { it.published != false } } }
+                val gdbDeferred = async { GdbCatalogParser.fetchCatalog() }
+                apiDeferred.await() to gdbDeferred.await()
             }
-            dao.upsertPoets(entities)
-            entities.map(GanjoorMapper::poetEntityToDomain)
+
+            val existingMap = dao.getAllPoetsOnce().associateBy { it.id }
+            val catalogByPoet: Map<Int, GdbCatalogEntry> = catalogResult.getOrNull()
+                ?.associateBy { it.poetId }
+                .orEmpty()
+
+            val remotePoets = remotePoetsResult.getOrNull()
+            val mergedEntities = LinkedHashMap<Int, PoetEntity>()
+
+            if (remotePoets != null) {
+                remotePoets.forEach { dto ->
+                    val existing = existingMap[dto.id]
+                    val gdb = catalogByPoet[dto.id]
+                    val entity = GanjoorMapper.poetDtoToEntity(dto, existing).let { base ->
+                        if (gdb != null) {
+                            base.copy(
+                                gdbDownloadUrl = gdb.downloadUrl,
+                                gdbSizeBytes = gdb.fileSizeBytes,
+                                remotePubDate = gdb.pubDate ?: base.remotePubDate,
+                                imageUrl = base.imageUrl ?: gdb.imageUrl,
+                                rootCatId = if (base.rootCatId != 0) base.rootCatId else gdb.catId
+                            )
+                        } else {
+                            base
+                        }
+                    }
+                    mergedEntities[entity.id] = entity
+                }
+            } else if (catalogByPoet.isEmpty()) {
+                // Both API and GDB catalog failed
+                throw remotePoetsResult.exceptionOrNull()
+                    ?: catalogResult.exceptionOrNull()
+                    ?: IllegalStateException("خطا در اتصال به گنجور")
+            }
+
+            // Also include poets available in the official GDB catalog (even if API was unavailable)
+            catalogByPoet.values.forEach { gdb ->
+                val current = mergedEntities[gdb.poetId] ?: existingMap[gdb.poetId]
+                if (current != null) {
+                    mergedEntities[gdb.poetId] = current.copy(
+                        gdbDownloadUrl = gdb.downloadUrl,
+                        gdbSizeBytes = gdb.fileSizeBytes,
+                        remotePubDate = gdb.pubDate ?: current.remotePubDate,
+                        imageUrl = current.imageUrl ?: gdb.imageUrl,
+                        rootCatId = if (current.rootCatId != 0) current.rootCatId else gdb.catId
+                    )
+                } else {
+                    mergedEntities[gdb.poetId] = PoetEntity(
+                        id = gdb.poetId,
+                        name = gdb.catName.ifBlank { "شاعر ${gdb.poetId}" },
+                        nickname = null,
+                        description = null,
+                        fullUrl = null,
+                        imageUrl = gdb.imageUrl,
+                        rootCatId = gdb.catId,
+                        birthYearLHijri = null,
+                        deathYearLHijri = null,
+                        gdbDownloadUrl = gdb.downloadUrl,
+                        gdbSizeBytes = gdb.fileSizeBytes,
+                        remotePubDate = gdb.pubDate
+                    )
+                }
+            }
+
+            val finalList = mergedEntities.values.toList()
+            if (finalList.isNotEmpty()) {
+                dao.upsertPoets(finalList)
+                prefetchTopPoetAvatars(finalList)
+            }
+            finalList.map(GanjoorMapper::poetEntityToDomain)
+        }
+    }
+
+    /**
+     * Lightweight check strictly against androidgdbs.xml to detect edited/updated poems
+     * for already-downloaded poets. Returns the count of poets with updates available.
+     */
+    suspend fun refreshGdbCatalogOnly(): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val catalog = GdbCatalogParser.fetchCatalog().getOrThrow()
+            val catalogMap = catalog.associateBy { it.poetId }
+            val localPoets = dao.getAllPoetsOnce()
+            var updatesCount = 0
+
+            catalog.forEach { entry ->
+                dao.updatePoetGdbMeta(
+                    poetId = entry.poetId,
+                    catId = entry.catId,
+                    downloadUrl = entry.downloadUrl,
+                    sizeBytes = entry.fileSizeBytes,
+                    pubDate = entry.pubDate,
+                    imageUrl = entry.imageUrl
+                )
+            }
+
+            localPoets.forEach { local ->
+                val remote = catalogMap[local.id] ?: return@forEach
+                val installed = local.installedPubDate
+                val pub = remote.pubDate
+                if (!installed.isNullOrBlank() && !pub.isNullOrBlank() && pub > installed) {
+                    updatesCount++
+                }
+            }
+            updatesCount
+        }
+    }
+
+    private fun prefetchTopPoetAvatars(poets: List<PoetEntity>) {
+        val loader = Coil.imageLoader(appContext)
+        val priorityIds = setOf(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 30, 31, 35, 39, 41, 43, 50)
+        val targets = poets
+            .filter { it.localAvatarPath.isNullOrBlank() && !it.imageUrl.isNullOrBlank() }
+            .sortedByDescending { if (it.id in priorityIds) 1 else 0 }
+            .take(36)
+
+        targets.forEach { poet ->
+            val url = poet.imageUrl ?: return@forEach
+            val request = ImageRequest.Builder(appContext)
+                .data(url)
+                .build()
+            loader.enqueue(request)
         }
     }
 

@@ -18,7 +18,12 @@ data class PoetEntity(
     val deathYearLHijri: Int?,
     val downloadStatus: String = "NONE", // NONE, PARTIAL, COMPLETE
     val downloadedPoemCount: Int = 0,
-    val lastUpdatedMillis: Long = System.currentTimeMillis()
+    val lastUpdatedMillis: Long = System.currentTimeMillis(),
+    val gdbDownloadUrl: String? = null,
+    val gdbSizeBytes: Long = 0L,
+    val remotePubDate: String? = null,
+    val installedPubDate: String? = null,
+    val localAvatarPath: String? = null
 )
 
 @Entity(
