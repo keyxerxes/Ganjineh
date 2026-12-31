@@ -28,16 +28,15 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,7 +45,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -71,6 +69,7 @@ import com.example.data.local.ReaderSettings
 import com.example.domain.model.DownloadStatus
 import com.example.domain.model.DownloadTaskProgress
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.ReadingTheme
 import java.io.File
 import java.util.Locale
@@ -167,6 +166,7 @@ fun PoetAvatar(
     highlightRing: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGlassTokens.current
     val initial = name.trim().firstOrNull()?.toString() ?: "گ"
     val model: Any? = remember(imageUrl) {
         when {
@@ -185,7 +185,7 @@ fun PoetAvatar(
     } else {
         Brush.linearGradient(
             listOf(
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                tokens.borderTop,
                 MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
             )
         )
@@ -198,8 +198,8 @@ fun PoetAvatar(
             .background(
                 Brush.radialGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surfaceVariant
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        tokens.elevatedCardTint
                     )
                 )
             )
@@ -262,9 +262,9 @@ fun DownloadStatusPill(
     if (status == DownloadStatus.NONE && poemCount == 0) return
     val isComplete = status == DownloadStatus.COMPLETE
     val containerColor = if (isComplete) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
     } else {
-        MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
     }
     val contentColor = if (isComplete) {
         MaterialTheme.colorScheme.onPrimaryContainer
@@ -280,7 +280,8 @@ fun DownloadStatusPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = containerColor
+        color = containerColor,
+        border = BorderStroke(0.6.dp, LocalGlassTokens.current.borderTop.copy(alpha = 0.6f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -312,8 +313,8 @@ fun PoemUpdateBadge(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -348,10 +349,11 @@ fun PackageSizeBadge(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
+        color = LocalGlassTokens.current.elevatedCardTint,
+        border = BorderStroke(0.6.dp, LocalGlassTokens.current.borderTop.copy(alpha = 0.65f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -380,6 +382,7 @@ fun ActiveDownloadsBanner(
     modifier: Modifier = Modifier
 ) {
     val active = downloads.values.filter { !it.isFinished }
+    val tokens = LocalGlassTokens.current
     AnimatedVisibility(
         visible = active.isNotEmpty(),
         enter = fadeIn() + expandVertically(),
@@ -404,14 +407,16 @@ fun ActiveDownloadsBanner(
                     targetValue = if (rawProgress >= 0f) rawProgress else 0f,
                     label = "downloadProgress"
                 )
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        if (task.errorMessage != null) MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                GlassCard(
+                    shape = RoundedCornerShape(20.dp),
+                    tintColor = tokens.sheetTint,
+                    blurRadius = 26.dp,
+                    borderBrush = Brush.verticalGradient(
+                        listOf(
+                            if (task.errorMessage != null) MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                            tokens.borderBottom
+                        )
                     )
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -490,7 +495,7 @@ fun ActiveDownloadsBanner(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp)),
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                             )
                         } else if (task.errorMessage == null) {
                             LinearProgressIndicator(
@@ -498,7 +503,7 @@ fun ActiveDownloadsBanner(
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp)),
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                             )
                         }
                     }
@@ -518,61 +523,139 @@ fun ReaderAppearanceDialog(
     onSideBySideChange: (Boolean) -> Unit,
     onShowNumbersChange: (Boolean) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        icon = {
-            Icon(imageVector = Icons.Outlined.Palette, contentDescription = null)
-        },
-        title = {
-            Text(
-                text = "تنظیمات ظاهر و مطالعه",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val tokens = LocalGlassTokens.current
+    GlassModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column {
+                    Text(
+                        text = "تنظیمات ظاهر و مطالعه",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "شخصی‌سازی تم شیشه‌ای و قلم ابیات",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "تم صفحه",
-                    style = MaterialTheme.typography.labelLarge
+                    text = "تم شیشه‌ای برنامه",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ReadingTheme.entries.forEach { theme ->
-                        FilterChip(
-                            selected = settings.readingTheme == theme,
-                            onClick = { onSelectTheme(theme) },
-                            label = {
-                                Text(
-                                    text = theme.labelFa.substringBefore(" "),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
+                        val selected = settings.readingTheme == theme
+                        val isDayTheme = theme == ReadingTheme.DAY
+                        val previewBg = if (isDayTheme) Color(0xFFF5E6CC) else Color(0xFF161824)
+                        val previewAccent = if (isDayTheme) Color(0xFF0C5A5F) else Color(0xFFE8C073)
+
+                        GlassCard(
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("theme_chip_${theme.name}")
-                        )
+                                .testTag("theme_chip_${theme.name}"),
+                            shape = RoundedCornerShape(20.dp),
+                            tintColor = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                tokens.cardTint
+                            },
+                            borderWidth = if (selected) 1.6.dp else 1.dp,
+                            borderBrush = if (selected) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
+                                    )
+                                )
+                            } else null,
+                            onClick = { onSelectTheme(theme) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(previewBg)
+                                        .border(1.dp, previewAccent, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDayTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                        contentDescription = null,
+                                        tint = previewAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = theme.labelFa,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
+            }
 
-                Column {
+            GlassCard(
+                shape = RoundedCornerShape(20.dp),
+                tintColor = tokens.cardTint
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "اندازه قلم ابیات",
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = "${settings.poemFontSizeSp.toInt().toPersianDigits()} واحد",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                        ) {
+                            Text(
+                                text = "${settings.poemFontSizeSp.toInt().toPersianDigits()} واحد",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     Slider(
                         value = settings.poemFontSizeSp,
@@ -582,37 +665,50 @@ fun ReaderAppearanceDialog(
                         modifier = Modifier.testTag("font_size_slider")
                     )
                 }
-
-                SettingSwitchRow(
-                    title = "قلم کلاسیک ادبی (امیری)",
-                    checked = settings.useClassicSerifForPoetry,
-                    onCheckedChange = onClassicSerifChange,
-                    testTag = "switch_classic_font"
-                )
-                SettingSwitchRow(
-                    title = "دو مصرع در یک سطر (صفحه عریض)",
-                    checked = settings.sideBySideCouplets,
-                    onCheckedChange = onSideBySideChange,
-                    testTag = "switch_side_by_side"
-                )
-                SettingSwitchRow(
-                    title = "شماره‌گذاری ابیات",
-                    checked = settings.showCoupletNumbers,
-                    onCheckedChange = onShowNumbersChange,
-                    testTag = "switch_couplet_numbers"
-                )
             }
-        },
-        confirmButton = {
+
+            GlassCard(
+                shape = RoundedCornerShape(20.dp),
+                tintColor = tokens.cardTint
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    SettingSwitchRow(
+                        title = "قلم کلاسیک ادبی (امیری)",
+                        checked = settings.useClassicSerifForPoetry,
+                        onCheckedChange = onClassicSerifChange,
+                        testTag = "switch_classic_font"
+                    )
+                    SettingSwitchRow(
+                        title = "دو مصرع در یک سطر (صفحه عریض)",
+                        checked = settings.sideBySideCouplets,
+                        onCheckedChange = onSideBySideChange,
+                        testTag = "switch_side_by_side"
+                    )
+                    SettingSwitchRow(
+                        title = "شماره‌گذاری ابیات",
+                        checked = settings.showCoupletNumbers,
+                        onCheckedChange = onShowNumbersChange,
+                        testTag = "switch_couplet_numbers"
+                    )
+                }
+            }
+
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.testTag("close_appearance_dialog")
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("close_appearance_dialog")
             ) {
-                Text("تایید")
+                Text("تایید و بستن", fontWeight = FontWeight.Bold)
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -625,9 +721,9 @@ private fun SettingSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -651,13 +747,12 @@ fun ErrorRetryCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(24.dp),
+        tintColor = LocalGlassTokens.current.elevatedCardTint
     ) {
         Column(
             modifier = Modifier
@@ -668,7 +763,7 @@ fun ErrorRetryCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
                 modifier = Modifier.size(56.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -688,7 +783,9 @@ fun ErrorRetryCard(
             Button(
                 onClick = onRetry,
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.testTag("retry_button")
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("retry_button")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
@@ -696,7 +793,7 @@ fun ErrorRetryCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("تلاش مجدد")
+                Text("تلاش مجدد", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -713,29 +810,33 @@ fun GanjoorVersionFooter(
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         OrnamentalDivider(modifier = Modifier.padding(horizontal = 64.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        GlassCard(
+            shape = RoundedCornerShape(50),
+            tintColor = LocalGlassTokens.current.cardTint,
+            blurRadius = 18.dp,
+            onClick = onClick
         ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "گنجینه • نسخه ${versionName.toPersianDigits()} • متصل به گنجور آزاد",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "گنجینه • نسخه ${versionName.toPersianDigits()} • متصل به گنجور آزاد",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

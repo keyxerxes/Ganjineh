@@ -20,6 +20,7 @@ data class FaalUiState(
     val isOfflineResult: Boolean = false,
     val isRandomMode: Boolean = false,
     val isLoading: Boolean = false,
+    val showResultSheet: Boolean = false,
     val errorMessage: String? = null,
     val history: List<FaalHistoryEntity> = emptyList()
 )
@@ -33,6 +34,7 @@ class FaalViewModel(
     private val isOfflineResult = MutableStateFlow(false)
     private val isRandomMode = MutableStateFlow(false)
     private val isLoading = MutableStateFlow(false)
+    private val showResultSheet = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<FaalUiState> = combine(
@@ -41,6 +43,7 @@ class FaalViewModel(
         isOfflineResult,
         isRandomMode,
         isLoading,
+        showResultSheet,
         errorMessage,
         repository.observeFaalHistory()
     ) { values ->
@@ -51,8 +54,9 @@ class FaalViewModel(
             isOfflineResult = values[2] as Boolean,
             isRandomMode = values[3] as Boolean,
             isLoading = values[4] as Boolean,
-            errorMessage = values[5] as String?,
-            history = values[6] as List<FaalHistoryEntity>
+            showResultSheet = values[5] as Boolean,
+            errorMessage = values[6] as String?,
+            history = values[7] as List<FaalHistoryEntity>
         )
     }.stateIn(
         scope = viewModelScope,
@@ -64,6 +68,16 @@ class FaalViewModel(
         intention.value = text
     }
 
+    fun openResultSheet() {
+        if (currentPoem.value != null) {
+            showResultSheet.value = true
+        }
+    }
+
+    fun dismissResultSheet() {
+        showResultSheet.value = false
+    }
+
     fun takeHafezFaal() {
         viewModelScope.launch {
             isLoading.value = true
@@ -73,6 +87,7 @@ class FaalViewModel(
                 .onSuccess { (poem, offline) ->
                     currentPoem.value = poem
                     isOfflineResult.value = offline
+                    showResultSheet.value = true
                 }
                 .onFailure { err ->
                     errorMessage.value = err.localizedMessage ?: "امکان گرفتن فال وجود ندارد"
@@ -90,6 +105,7 @@ class FaalViewModel(
                 .onSuccess { (poem, offline) ->
                     currentPoem.value = poem
                     isOfflineResult.value = offline
+                    showResultSheet.value = true
                 }
                 .onFailure { err ->
                     errorMessage.value = err.localizedMessage ?: "شعر تصادفی دریافت نشد"

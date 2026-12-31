@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Download
@@ -42,23 +41,25 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,14 +79,22 @@ import com.example.ui.components.BundledArtworkBanner
 import com.example.ui.components.DownloadStatusPill
 import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.GanjoorVersionFooter
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassHeaderCircleButton
+import com.example.ui.components.GlassSearchBar
+import com.example.ui.components.GlassStickyTopBar
+import com.example.ui.components.LocalRootHazeState
 import com.example.ui.components.PackageSizeBadge
 import com.example.ui.components.PoemUpdateBadge
 import com.example.ui.components.PoetAvatar
+import com.example.ui.components.iosGlassSurface
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.viewmodel.HomeUiState
 import com.example.update.AppUpdateInfo
 import com.example.update.UpdateUiState
+import dev.chrisbanes.haze.hazeSource
 import java.io.File
 
 @Composable
@@ -111,141 +120,21 @@ fun HomeScreen(
     onCancelUpdateDownload: () -> Unit,
     onInstallUpdate: (File, AppUpdateInfo) -> Unit,
     onDismissUpdate: (Int) -> Unit,
-    bottomContentPadding: Dp = 96.dp,
+    bottomContentPadding: Dp = 116.dp,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        // Editorial Top Header
-        Row(
+    val hazeState = LocalRootHazeState.current
+    val tokens = LocalGlassTokens.current
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val topOverlayDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Scrollable Content Source Layer (zIndex = 1f) flowing beneath sticky top bar & floating bottom pill
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .let { if (hazeState != null) it.hazeSource(state = hazeState, zIndex = 1f) else it }
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "گنجینه",
-                    fontFamily = AmiriFontFamily,
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = if (uiState.totalDownloadedPoems > 0) {
-                        "${uiState.totalDownloadedPoems.toPersianDigits()} شعر آماده بدون اینترنت"
-                    } else {
-                        "کتابخانه مدرن شعر و ادب پارسی"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                HeaderActionCircle(
-                    onClick = onOpenSearch,
-                    testTag = "home_search_button"
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "جستجو در اشعار",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                HeaderActionCircle(
-                    onClick = onRefresh,
-                    testTag = "home_refresh_button"
-                ) {
-                    if (uiState.isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "به‌روزرسانی فهرست",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                val hasAppUpdate = updateState is UpdateUiState.UpdateAvailable ||
-                    updateState is UpdateUiState.ReadyToInstall
-                HeaderActionCircle(
-                    onClick = onOpenUpdateDialog,
-                    testTag = "home_update_button",
-                    highlighted = hasAppUpdate
-                ) {
-                    BadgedBox(badge = { if (hasAppUpdate) Badge() }) {
-                        Icon(
-                            imageVector = Icons.Filled.SystemUpdate,
-                            contentDescription = "بروزرسانی برنامه",
-                            tint = if (hasAppUpdate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                HeaderActionCircle(
-                    onClick = onOpenAppearanceSettings,
-                    testTag = "home_appearance_button"
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Palette,
-                        contentDescription = "تنظیمات تم و قلم",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        AppUpdateBanner(
-            updateState = updateState,
-            dismissedVersionCode = dismissedUpdateVersionCode,
-            onDownload = onStartUpdateDownload,
-            onCancelDownload = onCancelUpdateDownload,
-            onInstall = onInstallUpdate,
-            onDismiss = onDismissUpdate,
-            onOpenDetails = onOpenUpdateDialog
-        )
-
-        ActiveDownloadsBanner(
-            downloads = uiState.activeDownloads,
-            onCancel = onCancelDownload
-        )
-
-        AnimatedVisibility(visible = uiState.poemUpdateNotice != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = uiState.poemUpdateNotice.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismissPoemUpdateNotice) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "بستن",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val columns = when {
                 maxWidth >= 900.dp -> 4
                 maxWidth >= 600.dp -> 3
@@ -257,16 +146,25 @@ fun HomeScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 4.dp,
+                    top = topOverlayDp + 10.dp,
                     bottom = bottomContentPadding
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Hero Editorial Banner
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        AppUpdateBanner(
+                            updateState = updateState,
+                            dismissedVersionCode = dismissedUpdateVersionCode,
+                            onDownload = onStartUpdateDownload,
+                            onCancelDownload = onCancelUpdateDownload,
+                            onInstall = onInstallUpdate,
+                            onDismiss = onDismissUpdate,
+                            onOpenDetails = onOpenUpdateDialog
+                        )
+
                         HeroEditorialBanner(
                             allPoetsCount = uiState.allPoetsCount,
                             offlinePoetsCount = uiState.downloadedPoets.size,
@@ -274,7 +172,6 @@ fun HomeScreen(
                             onOpenRandomPoem = onOpenRandomPoem
                         )
 
-                        // Outdated Poems Alert Banner
                         if (uiState.outdatedPoets.isNotEmpty()) {
                             PoemUpdatesAvailableBanner(
                                 count = uiState.outdatedPoets.size,
@@ -283,7 +180,6 @@ fun HomeScreen(
                             )
                         }
 
-                        // Offline Poets Quick Shelf
                         if (uiState.downloadedPoets.isNotEmpty()) {
                             DownloadedPoetsShelf(
                                 poets = uiState.downloadedPoets,
@@ -293,42 +189,15 @@ fun HomeScreen(
                             )
                         }
 
-                        // Modern Pill Search Field
-                        OutlinedTextField(
-                            value = uiState.filterQuery,
-                            onValueChange = onFilterQueryChange,
-                            placeholder = { Text("جستجوی نام شاعر (حافظ، سعدی، مولانا...)") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            trailingIcon = {
-                                if (uiState.filterQuery.isNotEmpty()) {
-                                    IconButton(onClick = { onFilterQueryChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Clear,
-                                            contentDescription = "پاک کردن"
-                                        )
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(50),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("poet_filter_input")
+                        // iOS Frosted Search Bar
+                        GlassSearchBar(
+                            query = uiState.filterQuery,
+                            onQueryChange = onFilterQueryChange,
+                            placeholder = "جستجوی نام شاعر (حافظ، سعدی، مولانا...)",
+                            testTag = "poet_filter_input"
                         )
 
-                        // Modern Filter Tab Pills
+                        // Frosted Filter Tab Pills
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 2.dp)
@@ -343,22 +212,28 @@ fun HomeScreen(
                                     return@items
                                 }
                                 val selected = uiState.selectedTab == tab
-                                Surface(
-                                    onClick = { onSelectTab(tab) },
+                                GlassCard(
                                     shape = RoundedCornerShape(50),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
+                                    tintColor = if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
                                     } else {
-                                        MaterialTheme.colorScheme.surface
+                                        tokens.elevatedCardTint
                                     },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
-                                    ),
+                                    blurRadius = 18.dp,
+                                    borderWidth = 1.dp,
+                                    borderBrush = if (selected) {
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.5f),
+                                                MaterialTheme.colorScheme.primary
+                                            )
+                                        )
+                                    } else null,
+                                    onClick = { onSelectTab(tab) },
                                     modifier = Modifier.testTag("filter_tab_${tab.name}")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -400,22 +275,27 @@ fun HomeScreen(
 
                 if (uiState.isLoading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(48.dp),
-                            contentAlignment = Alignment.Center
+                        GlassCard(
+                            shape = RoundedCornerShape(24.dp),
+                            tintColor = tokens.cardTint
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(44.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator()
-                                Text(
-                                    text = "در حال دریافت فهرست بسته‌های سبک گنجور...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator()
+                                    Text(
+                                        text = "در حال دریافت فهرست بسته‌های سبک گنجور...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -428,10 +308,9 @@ fun HomeScreen(
                     }
                 } else if (uiState.poets.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Card(
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        GlassCard(
+                            shape = RoundedCornerShape(24.dp),
+                            tintColor = tokens.cardTint
                         ) {
                             Column(
                                 modifier = Modifier
@@ -447,6 +326,7 @@ fun HomeScreen(
                                         else -> "شاعری با این عنوان پیدا نشد"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
@@ -482,33 +362,129 @@ fun HomeScreen(
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun HeaderActionCircle(
-    onClick: () -> Unit,
-    testTag: String,
-    highlighted: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    Surface(
-        shape = CircleShape,
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.size(48.dp)
-    ) {
-        IconButton(
-            onClick = onClick,
+        // Sticky iOS Frosted Top Overlay (blurs scrolling poets underneath)
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .testTag(testTag)
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topOverlayHeightPx = it.height }
         ) {
-            content()
+            GlassStickyTopBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "گنجینه",
+                            fontFamily = AmiriFontFamily,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (uiState.totalDownloadedPoems > 0) {
+                                "${uiState.totalDownloadedPoems.toPersianDigits()} شعر آماده بدون اینترنت"
+                            } else {
+                                "کتابخانه مدرن شعر و ادب پارسی"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    GlassHeaderCircleButton(
+                        onClick = onOpenSearch,
+                        testTag = "home_search_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "جستجو در اشعار",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    GlassHeaderCircleButton(
+                        onClick = onRefresh,
+                        testTag = "home_refresh_button"
+                    ) {
+                        if (uiState.isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "به‌روزرسانی فهرست",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    val hasAppUpdate = updateState is UpdateUiState.UpdateAvailable ||
+                        updateState is UpdateUiState.ReadyToInstall
+                    GlassHeaderCircleButton(
+                        onClick = onOpenUpdateDialog,
+                        testTag = "home_update_button",
+                        highlighted = hasAppUpdate
+                    ) {
+                        BadgedBox(badge = { if (hasAppUpdate) Badge() }) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = "بروزرسانی برنامه",
+                                tint = if (hasAppUpdate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    GlassHeaderCircleButton(
+                        onClick = onOpenAppearanceSettings,
+                        testTag = "home_appearance_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Palette,
+                            contentDescription = "تنظیمات تم و قلم",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            )
+
+            ActiveDownloadsBanner(
+                downloads = uiState.activeDownloads,
+                onCancel = onCancelDownload
+            )
+
+            AnimatedVisibility(visible = uiState.poemUpdateNotice != null) {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    tintColor = tokens.sheetTint
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = uiState.poemUpdateNotice.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismissPoemUpdateNotice) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "بستن",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -520,12 +496,18 @@ private fun HeroEditorialBanner(
     onOpenFaal: () -> Unit,
     onOpenRandomPoem: () -> Unit
 ) {
-    Card(
+    val tokens = LocalGlassTokens.current
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(188.dp),
-        shape = RoundedCornerShape(26.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+            .height(194.dp),
+        shape = RoundedCornerShape(28.dp),
+        borderBrush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.55f),
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+            )
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             BundledArtworkBanner(
@@ -540,9 +522,9 @@ private fun HeroEditorialBanner(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0x6606191B),
-                                Color(0xB806191B),
-                                Color(0xEE06191B)
+                                Color(0x5508171B),
+                                Color(0xAA08171B),
+                                Color(0xDF08171B)
                             )
                         )
                     )
@@ -560,7 +542,8 @@ private fun HeroEditorialBanner(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color(0x33FFFFFF)
+                        color = Color.White.copy(alpha = 0.18f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -581,12 +564,18 @@ private fun HeroEditorialBanner(
                         }
                     }
                     if (allPoetsCount > 0) {
-                        Text(
-                            text = "${allPoetsCount.toPersianDigits()} شاعر",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFE9C97E),
-                            fontWeight = FontWeight.Bold
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.Black.copy(alpha = 0.25f)
+                        ) {
+                            Text(
+                                text = "${allPoetsCount.toPersianDigits()} شاعر",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFE9C97E),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
 
@@ -605,7 +594,7 @@ private fun HeroEditorialBanner(
                             "هر دیوان را یکجا، سبک و مطابق آخرین نسخه گنجور دریافت کنید."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE0ECEC)
+                        color = Color(0xFFE5EFEF)
                     )
                 }
 
@@ -622,6 +611,7 @@ private fun HeroEditorialBanner(
                         ),
                         modifier = Modifier
                             .weight(1.25f)
+                            .height(48.dp)
                             .testTag("home_faal_card")
                     ) {
                         Icon(
@@ -635,8 +625,8 @@ private fun HeroEditorialBanner(
                     Surface(
                         onClick = onOpenRandomPoem,
                         shape = RoundedCornerShape(50),
-                        color = Color(0x33FFFFFF),
-                        border = BorderStroke(1.dp, Color(0x66FFFFFF)),
+                        color = Color.White.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, tokens.borderTop),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -673,14 +663,20 @@ private fun PoemUpdatesAvailableBanner(
     onUpdateAll: () -> Unit,
     onShowUpdatesTab: () -> Unit
 ) {
-    Surface(
+    val tokens = LocalGlassTokens.current
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onShowUpdatesTab)
             .testTag("poem_updates_banner"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(22.dp),
+        tintColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f),
+        borderBrush = Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
+                tokens.borderBottom
+            )
+        ),
+        onClick = onShowUpdatesTab
     ) {
         Row(
             modifier = Modifier
@@ -739,6 +735,7 @@ private fun DownloadedPoetsShelf(
     onCheckUpdates: () -> Unit,
     isCheckingUpdates: Boolean
 ) {
+    val tokens = LocalGlassTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -751,15 +748,15 @@ private fun DownloadedPoetsShelf(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
-            Surface(
-                onClick = onCheckUpdates,
-                enabled = !isCheckingUpdates,
+            GlassCard(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                tintColor = tokens.elevatedCardTint,
+                blurRadius = 18.dp,
+                onClick = { if (!isCheckingUpdates) onCheckUpdates() },
                 modifier = Modifier.testTag("home_check_poem_updates")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -776,48 +773,57 @@ private fun DownloadedPoetsShelf(
                     Text(
                         text = if (isCheckingUpdates) "در حال بررسی..." else "بررسی آپدیت اشعار",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(poets, key = { "offline_${it.id}" }) { poet ->
-                Column(
+                GlassCard(
+                    shape = RoundedCornerShape(18.dp),
+                    tintColor = tokens.cardTint,
+                    blurRadius = 18.dp,
+                    onClick = { onPoetClick(poet) },
                     modifier = Modifier
-                        .width(74.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPoetClick(poet) }
-                        .padding(vertical = 4.dp)
-                        .testTag("offline_strip_poet_${poet.id}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .width(80.dp)
+                        .testTag("offline_strip_poet_${poet.id}")
                 ) {
-                    Box {
-                        PoetAvatar(
-                            name = poet.name,
-                            imageUrl = poet.preferredAvatarModel,
-                            size = 58.dp,
-                            highlightRing = true
-                        )
-                        if (poet.hasPoemUpdate) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .align(Alignment.TopEnd)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondary)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box {
+                            PoetAvatar(
+                                name = poet.name,
+                                imageUrl = poet.preferredAvatarModel,
+                                size = 54.dp,
+                                highlightRing = true
                             )
+                            if (poet.hasPoemUpdate) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondary)
+                                )
+                            }
                         }
+                        Text(
+                            text = poet.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
-                    Text(
-                        text = poet.name,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
         }
@@ -831,24 +837,27 @@ private fun ModernPoetCard(
     onClick: () -> Unit,
     onDownloadClick: () -> Unit
 ) {
+    val tokens = LocalGlassTokens.current
     val isOfflineComplete = poet.downloadStatus == DownloadStatus.COMPLETE
-    Card(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
             .testTag("poet_card_${poet.id}"),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(
-            width = if (poet.hasPoemUpdate) 1.5.dp else 1.dp,
-            color = if (poet.hasPoemUpdate) {
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        shape = RoundedCornerShape(24.dp),
+        tintColor = if (isOfflineComplete) tokens.elevatedCardTint else tokens.cardTint,
+        blurRadius = 24.dp,
+        borderWidth = if (poet.hasPoemUpdate) 1.5.dp else 1.dp,
+        borderBrush = if (poet.hasPoemUpdate) {
+            Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
+                    tokens.borderBottom
+                )
+            )
+        } else {
+            null
+        },
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
@@ -867,16 +876,21 @@ private fun ModernPoetCard(
                         .align(Alignment.Center)
                 )
 
-                Surface(
-                    shape = CircleShape,
-                    color = when {
-                        poet.hasPoemUpdate -> MaterialTheme.colorScheme.secondaryContainer
-                        isOfflineComplete -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
-                    },
+                val buttonTint = when {
+                    poet.hasPoemUpdate -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+                    isOfflineComplete -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
+                    else -> tokens.elevatedCardTint
+                }
+                Box(
                     modifier = Modifier
                         .size(48.dp)
                         .align(Alignment.TopEnd)
+                        .iosGlassSurface(
+                            shape = CircleShape,
+                            tintColor = buttonTint,
+                            blurRadius = 16.dp
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     IconButton(
                         onClick = onDownloadClick,
@@ -920,6 +934,7 @@ private fun ModernPoetCard(
                 fontFamily = AmiriFontFamily,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -954,7 +969,8 @@ private fun ModernPoetCard(
                 poet.gdbSizeBytes > 0L -> PackageSizeBadge(sizeBytes = poet.gdbSizeBytes)
                 else -> Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    color = tokens.elevatedCardTint,
+                    border = BorderStroke(0.6.dp, tokens.borderTop.copy(alpha = 0.6f))
                 ) {
                     Text(
                         text = "آنلاین",

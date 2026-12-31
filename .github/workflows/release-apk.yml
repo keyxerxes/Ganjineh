@@ -116,16 +116,28 @@ jobs:
         id: signing
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
+            if [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 is set, but STORE_PASSWORD or KEY_PASSWORD secret is missing."
+              exit 1
+            fi
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
+            keytool -list -keystore "${{ github.workspace }}/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload | grep -E "SHA256|SHA1" || {
+              echo "::error::Could not open my-upload-key.jks with alias 'upload' and provided STORE_PASSWORD."
+              exit 1
+            }
             echo "build_type=release" >> "$GITHUB_OUTPUT"
             echo "Using release signing keystore from GitHub Secrets."
           else
             if [ -s "${{ github.workspace }}/debug.keystore.base64" ]; then
-              tr -d '\r\n' < "${{ github.workspace }}/debug.keystore.base64" | base64 -d > "${{ github.workspace }}/debug.keystore"
+              tr -d ' \t\r\n' < "${{ github.workspace }}/debug.keystore.base64" | base64 -d > "${{ github.workspace }}/debug.keystore"
               echo "Decoded committed debug.keystore.base64 for consistent update signatures."
+              keytool -list -keystore "${{ github.workspace }}/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256|SHA1" || true
             elif [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+              echo "::warning::No RELEASE_KEYSTORE_BASE64 secret or debug.keystore.base64 found! Generating an ephemeral key that will BREAK in-app updates between builds."
               keytool -genkeypair -v \
                 -keystore "${{ github.workspace }}/debug.keystore" \
                 -storepass android \

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,9 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,36 +32,32 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.download.OfflineDownloadManager
 import com.example.domain.model.CategoryPage
@@ -70,6 +68,11 @@ import com.example.domain.model.Poet
 import com.example.ui.components.ActiveDownloadsBanner
 import com.example.ui.components.DownloadStatusPill
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassHeaderCircleButton
+import com.example.ui.components.GlassSearchBar
+import com.example.ui.components.GlassStickyTopBar
+import com.example.ui.components.LocalRootHazeState
 import com.example.ui.components.OrnamentalDivider
 import com.example.ui.components.PackageSizeBadge
 import com.example.ui.components.PoemUpdateBadge
@@ -77,10 +80,11 @@ import com.example.ui.components.PoetAvatar
 import com.example.ui.components.formatCompactSize
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.viewmodel.CategoryContentState
 import com.example.ui.viewmodel.CategoryScreenState
+import dev.chrisbanes.haze.hazeSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryScreen(
     uiState: CategoryScreenState,
@@ -98,60 +102,42 @@ fun CategoryScreen(
     modifier: Modifier = Modifier
 ) {
     val pageTitle = (uiState.content as? CategoryContentState.Success)?.page?.title ?: "در حال بارگذاری..."
+    val hazeState = LocalRootHazeState.current
+    val tokens = LocalGlassTokens.current
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val topOverlayDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = pageTitle,
-                    fontFamily = AmiriFontFamily,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            navigationIcon = {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("category_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "بازگشت"
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
-        )
-
-        ActiveDownloadsBanner(
-            downloads = uiState.activeDownloads,
-            onCancel = onCancelDownload
-        )
-
-        when (val content = uiState.content) {
-            is CategoryContentState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator()
-                        Text("در حال بارگذاری دیوان...")
+    Box(modifier = modifier.fillMaxSize()) {
+        // Content Source Layer (zIndex = 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .let { if (hazeState != null) it.hazeSource(state = hazeState, zIndex = 1f) else it },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            when (val content = uiState.content) {
+                is CategoryContentState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        GlassCard(shape = RoundedCornerShape(24.dp), tintColor = tokens.cardTint) {
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator()
+                                Text("در حال بارگذاری دیوان...")
+                            }
+                        }
                     }
                 }
-            }
-            is CategoryContentState.Error -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ErrorRetryCard(message = content.message, onRetry = onRetry)
+                is CategoryContentState.Error -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ErrorRetryCard(message = content.message, onRetry = onRetry)
+                    }
                 }
-            }
-            is CategoryContentState.Success -> {
-                val page = content.page
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                is CategoryContentState.Success -> {
+                    val page = content.page
                     CategoryPageBody(
                         page = page,
                         filterText = uiState.filterText,
@@ -159,6 +145,8 @@ fun CategoryScreen(
                             uiState.activeDownloads[OfflineDownloadManager.poetKey(it.id)]?.isFinished == false
                         } ?: false,
                         isDownloadingCat = uiState.activeDownloads[OfflineDownloadManager.catKey(page.categoryId)]?.isFinished == false,
+                        topContentPadding = topOverlayDp + 10.dp,
+                        bottomContentPadding = navBarBottom + 24.dp,
                         onHomeClick = onHomeClick,
                         onBreadcrumbClick = onBreadcrumbClick,
                         onSubCategoryClick = { sub -> onSubCategoryClick(sub, page.poet?.id) },
@@ -172,6 +160,45 @@ fun CategoryScreen(
                 }
             }
         }
+
+        // Sticky Frosted Header
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topOverlayHeightPx = it.height }
+        ) {
+            GlassStickyTopBar(
+                navigationIcon = {
+                    GlassHeaderCircleButton(
+                        onClick = onBack,
+                        testTag = "category_back_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "بازگشت",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = pageTitle,
+                        fontFamily = AmiriFontFamily,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+
+            ActiveDownloadsBanner(
+                downloads = uiState.activeDownloads,
+                onCancel = onCancelDownload
+            )
+        }
     }
 }
 
@@ -181,6 +208,8 @@ private fun CategoryPageBody(
     filterText: String,
     isDownloadingPoet: Boolean,
     isDownloadingCat: Boolean,
+    topContentPadding: Dp,
+    bottomContentPadding: Dp,
     onHomeClick: () -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
     onSubCategoryClick: (CategorySummary) -> Unit,
@@ -192,6 +221,7 @@ private fun CategoryPageBody(
     modifier: Modifier = Modifier
 ) {
     var bioExpanded by remember { mutableStateOf(false) }
+    val tokens = LocalGlassTokens.current
     val filteredSubs = remember(page.subCategories, filterText) {
         if (filterText.isBlank()) page.subCategories
         else page.subCategories.filter { it.title.contains(filterText.trim()) }
@@ -205,27 +235,34 @@ private fun CategoryPageBody(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topContentPadding,
+            bottom = bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Sleek Pill Breadcrumbs
+        // Frosted Pill Breadcrumbs
         item {
             LazyRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
-                    Surface(
+                    GlassCard(
                         onClick = onHomeClick,
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        tintColor = tokens.elevatedCardTint,
+                        blurRadius = 18.dp,
                         modifier = Modifier.testTag("breadcrumb_home")
                     ) {
                         Text(
                             text = "گنجینه",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -241,19 +278,18 @@ private fun CategoryPageBody(
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Surface(
-                            onClick = { if (!isLast) onBreadcrumbClick(crumb.id) },
-                            enabled = !isLast,
+                        GlassCard(
+                            onClick = if (!isLast) ({ onBreadcrumbClick(crumb.id) }) else null,
                             shape = RoundedCornerShape(50),
-                            color = if (isLast) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = if (isLast) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            tintColor = if (isLast) tokens.accentTint else tokens.cardTint,
+                            blurRadius = 18.dp
                         ) {
                             Text(
                                 text = crumb.title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isLast) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                color = if (isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -261,18 +297,22 @@ private fun CategoryPageBody(
             }
         }
 
-        // Modern Hero Poet Card
+        // Frosted Hero Poet Card
         page.poet?.let { poet ->
             item {
                 val sizeLabel = formatCompactSize(poet.gdbSizeBytes)
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(
-                        1.dp,
-                        if (poet.hasPoemUpdate) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
+                GlassCard(
+                    shape = RoundedCornerShape(26.dp),
+                    tintColor = tokens.elevatedCardTint,
+                    blurRadius = 26.dp,
+                    borderBrush = if (poet.hasPoemUpdate) {
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f),
+                                tokens.borderBottom
+                            )
+                        )
+                    } else null
                 ) {
                     Column(
                         modifier = Modifier
@@ -328,8 +368,8 @@ private fun CategoryPageBody(
 
                         if (!poet.installedPubDate.isNullOrBlank() || !poet.remotePubDate.isNullOrBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                shape = RoundedCornerShape(14.dp),
+                                color = tokens.cardTint
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -394,6 +434,7 @@ private fun CategoryPageBody(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(48.dp)
                                     .testTag("download_full_poet_button")
                             ) {
                                 Icon(
@@ -428,6 +469,7 @@ private fun CategoryPageBody(
                                     enabled = !isDownloadingCat,
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
+                                        .height(48.dp)
                                         .testTag("download_current_category_button")
                                 ) {
                                     Icon(
@@ -465,21 +507,11 @@ private fun CategoryPageBody(
 
         if (page.subCategories.size + page.poems.size > 6) {
             item {
-                OutlinedTextField(
-                    value = filterText,
-                    onValueChange = onFilterChange,
-                    placeholder = { Text("جستجو در عنوان یا مطلع این بخش...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(50),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("category_filter_input")
+                GlassSearchBar(
+                    query = filterText,
+                    onQueryChange = onFilterChange,
+                    placeholder = "جستجو در عنوان یا مطلع این بخش...",
+                    testTag = "category_filter_input"
                 )
             }
         }
@@ -496,15 +528,13 @@ private fun CategoryPageBody(
                 )
             }
             items(filteredSubs, key = { "cat_${it.id}" }) { sub ->
-                Card(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSubCategoryClick(sub) }
                         .testTag("subcategory_card_${sub.id}"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    shape = RoundedCornerShape(20.dp),
+                    tintColor = tokens.cardTint,
+                    onClick = { onSubCategoryClick(sub) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -514,8 +544,8 @@ private fun CategoryPageBody(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -583,15 +613,13 @@ private fun CategoryPageBody(
                 )
             }
             itemsIndexed(filteredPoems, key = { _, p -> "poem_${p.id}" }) { index, poem ->
-                Surface(
+                GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onPoemClick(poem) }
                         .testTag("poem_row_${poem.id}"),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    shape = RoundedCornerShape(18.dp),
+                    tintColor = tokens.cardTint,
+                    onClick = { onPoemClick(poem) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -602,7 +630,7 @@ private fun CategoryPageBody(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {

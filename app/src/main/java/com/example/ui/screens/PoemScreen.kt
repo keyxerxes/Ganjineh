@@ -16,9 +16,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,38 +46,38 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.AudioPlaybackState
@@ -85,14 +89,21 @@ import com.example.domain.model.RecitationTrack
 import com.example.domain.model.SearchResultItem
 import com.example.domain.model.VerseLayoutType
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassHeaderCircleButton
+import com.example.ui.components.GlassModalBottomSheet
+import com.example.ui.components.GlassStickyTopBar
+import com.example.ui.components.LocalRootHazeState
 import com.example.ui.components.OrnamentalDivider
+import com.example.ui.components.iosGlassSurface
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.ui.viewmodel.PoemContentState
 import com.example.ui.viewmodel.PoemScreenState
+import dev.chrisbanes.haze.hazeSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PoemScreen(
     uiState: PoemScreenState,
@@ -111,13 +122,97 @@ fun PoemScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val hazeState = LocalRootHazeState.current
+    val tokens = LocalGlassTokens.current
     val successPoem = (uiState.content as? PoemContentState.Success)?.poem
     var showNoteDialog by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val topOverlayDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
+        // Scrollable Poem Content Source Layer (zIndex = 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .let { if (hazeState != null) it.hazeSource(state = hazeState, zIndex = 1f) else it },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            when (val content = uiState.content) {
+                is PoemContentState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        GlassCard(shape = RoundedCornerShape(24.dp), tintColor = tokens.cardTint) {
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator()
+                                Text("در حال بارگذاری ابیات...")
+                            }
+                        }
+                    }
+                }
+                is PoemContentState.Error -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        ErrorRetryCard(message = content.message, onRetry = onRetry)
+                    }
+                }
+                is PoemContentState.Success -> {
+                    val poem = content.poem
+                    PoemDetailContent(
+                        poem = poem,
+                        settings = readerSettings,
+                        personalNote = uiState.favoriteEntry?.personalNote.orEmpty(),
+                        activeCoupletIndex = if (uiState.audioState.poemId == poem.id) {
+                            uiState.audioState.activeCoupletIndex
+                        } else null,
+                        activeTrackId = if (uiState.audioState.poemId == poem.id) {
+                            uiState.audioState.track?.id
+                        } else null,
+                        isAudioPlaying = uiState.audioState.isPlaying,
+                        similarPoems = uiState.similarPoems,
+                        isLoadingSimilar = uiState.isLoadingSimilar,
+                        topContentPadding = topOverlayDp + 10.dp,
+                        bottomContentPadding = navBarBottom + 104.dp,
+                        onCopyCouplet = { text ->
+                            copyToClipboard(context, text)
+                            copiedNotice = "بیت در حافظه کپی شد"
+                        },
+                        onShareCouplet = { text ->
+                            shareText(context, "$text\n— ${poem.poetName}")
+                        },
+                        onPlayRecitation = onPlayRecitation,
+                        onNavigatePoem = onNavigatePoem,
+                        onLoadSimilarPoems = onLoadSimilarPoems,
+                        onEditNote = { showNoteDialog = true },
+                        modifier = Modifier.widthIn(max = 840.dp)
+                    )
+                }
+            }
+        }
+
+        // Sticky Frosted Top Overlay (blurs verses scrolling beneath it)
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topOverlayHeightPx = it.height }
+        ) {
+            GlassStickyTopBar(
+                navigationIcon = {
+                    GlassHeaderCircleButton(
+                        onClick = onBack,
+                        testTag = "poem_back_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "بازگشت",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                },
                 title = {
                     if (successPoem != null) {
                         Column {
@@ -142,61 +237,51 @@ fun PoemScreen(
                     } else {
                         Text(
                             text = "مطالعه شعر",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("poem_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "بازگشت"
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 },
                 actions = {
                     if (successPoem != null) {
-                        IconButton(
+                        GlassHeaderCircleButton(
                             onClick = { showNoteDialog = true },
-                            modifier = Modifier.testTag("poem_note_button")
+                            testTag = "poem_note_button"
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.EditNote,
-                                contentDescription = "یادداشت شخصی"
+                                contentDescription = "یادداشت شخصی",
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(
+                        GlassHeaderCircleButton(
                             onClick = { shareText(context, "${successPoem.fullTitle}\n\n${successPoem.plainText}") },
-                            modifier = Modifier.testTag("poem_share_button")
+                            testTag = "poem_share_button"
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Share,
-                                contentDescription = "اشتراک‌گذاری شعر"
+                                contentDescription = "اشتراک‌گذاری شعر",
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
-                    IconButton(
+                    GlassHeaderCircleButton(
                         onClick = onOpenAppearanceSettings,
-                        modifier = Modifier.testTag("poem_appearance_button")
+                        testTag = "poem_appearance_button"
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Palette,
-                            contentDescription = "تنظیمات مطالعه"
+                            contentDescription = "تنظیمات مطالعه",
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
 
             AnimatedVisibility(visible = copiedNotice != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(14.dp),
+                GlassCard(
+                    tintColor = tokens.sheetTint,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -211,7 +296,8 @@ fun PoemScreen(
                         Text(
                             text = copiedNotice.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
                         )
                         TextButton(onClick = { copiedNotice = null }) {
                             Text("بستن")
@@ -220,7 +306,6 @@ fun PoemScreen(
                 }
             }
 
-            // Active Audio Player Bar
             if (successPoem != null && uiState.audioState.poemId == successPoem.id && uiState.audioState.track != null) {
                 AudioPlayerBar(
                     audioState = uiState.audioState,
@@ -229,59 +314,9 @@ fun PoemScreen(
                     onStop = onStopAudio
                 )
             }
-
-            when (val content = uiState.content) {
-                is PoemContentState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator()
-                            Text("در حال بارگذاری ابیات...")
-                        }
-                    }
-                }
-                is PoemContentState.Error -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ErrorRetryCard(message = content.message, onRetry = onRetry)
-                    }
-                }
-                is PoemContentState.Success -> {
-                    val poem = content.poem
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        PoemDetailContent(
-                            poem = poem,
-                            settings = readerSettings,
-                            personalNote = uiState.favoriteEntry?.personalNote.orEmpty(),
-                            activeCoupletIndex = if (uiState.audioState.poemId == poem.id) {
-                                uiState.audioState.activeCoupletIndex
-                            } else null,
-                            activeTrackId = if (uiState.audioState.poemId == poem.id) {
-                                uiState.audioState.track?.id
-                            } else null,
-                            isAudioPlaying = uiState.audioState.isPlaying,
-                            similarPoems = uiState.similarPoems,
-                            isLoadingSimilar = uiState.isLoadingSimilar,
-                            onCopyCouplet = { text ->
-                                copyToClipboard(context, text)
-                                copiedNotice = "بیت در حافظه کپی شد"
-                            },
-                            onShareCouplet = { text ->
-                                shareText(context, "$text\n— ${poem.poetName}")
-                            },
-                            onPlayRecitation = onPlayRecitation,
-                            onNavigatePoem = onNavigatePoem,
-                            onLoadSimilarPoems = onLoadSimilarPoems,
-                            onEditNote = { showNoteDialog = true },
-                            modifier = Modifier.widthIn(max = 840.dp)
-                        )
-                    }
-                }
-            }
         }
 
-        // Sleek Floating Bottom Reader Action Bar
+        // Sleek iOS Frosted Floating Reader Action Bar
         if (successPoem != null) {
             val isThisPoemPlaying = uiState.audioState.poemId == successPoem.id && uiState.audioState.isPlaying
             val hasRecitations = successPoem.recitations.isNotEmpty()
@@ -304,13 +339,14 @@ fun PoemScreen(
                 onOpenAppearance = onOpenAppearanceSettings,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             )
         }
     }
 
     if (showNoteDialog && successPoem != null) {
-        PersonalNoteDialog(
+        PersonalNoteSheet(
             initialNote = uiState.favoriteEntry?.personalNote.orEmpty(),
             onDismiss = { showNoteDialog = false },
             onSave = { note ->
@@ -335,16 +371,23 @@ private fun FloatingReaderBar(
     onOpenAppearance: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.widthIn(max = 380.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shadowElevation = 10.dp,
-        tonalElevation = 6.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    val tokens = LocalGlassTokens.current
+    val pillShape = RoundedCornerShape(34.dp)
+    Box(
+        modifier = modifier
+            .widthIn(max = 380.dp)
+            .iosGlassSurface(
+                shape = pillShape,
+                tintColor = tokens.barTint,
+                blurRadius = 28.dp,
+                borderWidth = 1.dp,
+                borderBrush = Brush.verticalGradient(
+                    listOf(tokens.borderTop, tokens.borderBottom)
+                )
+            )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -423,6 +466,8 @@ private fun PoemDetailContent(
     isAudioPlaying: Boolean,
     similarPoems: List<SearchResultItem>,
     isLoadingSimilar: Boolean,
+    topContentPadding: Dp,
+    bottomContentPadding: Dp,
     onCopyCouplet: (String) -> Unit,
     onShareCouplet: (String) -> Unit,
     onPlayRecitation: (RecitationTrack) -> Unit,
@@ -433,10 +478,16 @@ private fun PoemDetailContent(
 ) {
     val poemFontFamily = if (settings.useClassicSerifForPoetry) AmiriFontFamily else VazirmatnFontFamily
     var selectedCoupletForMenu by remember { mutableStateOf<PoemBlock?>(null) }
+    val tokens = LocalGlassTokens.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = topContentPadding,
+            bottom = bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Sanctuary Title Block
@@ -444,19 +495,20 @@ private fun PoemDetailContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (poem.isDownloaded) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                        border = BorderStroke(0.6.dp, tokens.borderTop.copy(alpha = 0.6f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CloudDone,
@@ -467,7 +519,8 @@ private fun PoemDetailContent(
                             Text(
                                 text = "موجود در حافظه آفلاین",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -475,8 +528,8 @@ private fun PoemDetailContent(
                 Text(
                     text = poem.title,
                     fontFamily = AmiriFontFamily,
-                    fontSize = 26.sp,
-                    lineHeight = 36.sp,
+                    fontSize = 27.sp,
+                    lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
@@ -491,12 +544,13 @@ private fun PoemDetailContent(
             }
         }
 
-        // Poem Couplets Manuscript Card
+        // Unified Translucent Frosted Glass Manuscript Panel
         item {
-            Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            GlassCard(
+                shape = RoundedCornerShape(28.dp),
+                tintColor = tokens.elevatedCardTint,
+                blurRadius = 26.dp,
+                borderWidth = 1.dp
             ) {
                 BoxWithConstraints(
                     modifier = Modifier
@@ -533,7 +587,7 @@ private fun PoemDetailContent(
                                             ) {
                                                 if (settings.showCoupletNumbers) {
                                                     Text(
-                                                        text = (idx + 1).toPersianDigits(),
+                                                         text = (idx + 1).toPersianDigits(),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.tertiary,
                                                         fontWeight = FontWeight.Bold,
@@ -545,6 +599,7 @@ private fun PoemDetailContent(
                                                     fontFamily = poemFontFamily,
                                                     fontSize = settings.poemFontSizeSp.sp,
                                                     lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.weight(1f),
                                                     textAlign = TextAlign.Start
                                                 )
@@ -554,6 +609,7 @@ private fun PoemDetailContent(
                                                     fontFamily = poemFontFamily,
                                                     fontSize = settings.poemFontSizeSp.sp,
                                                     lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.weight(1f),
                                                     textAlign = TextAlign.Start
                                                 )
@@ -583,6 +639,7 @@ private fun PoemDetailContent(
                                                         fontFamily = poemFontFamily,
                                                         fontSize = settings.poemFontSizeSp.sp,
                                                         lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
+                                                        color = MaterialTheme.colorScheme.onSurface,
                                                         modifier = Modifier.fillMaxWidth(),
                                                         textAlign = TextAlign.Start
                                                     )
@@ -592,6 +649,7 @@ private fun PoemDetailContent(
                                                             fontFamily = poemFontFamily,
                                                             fontSize = settings.poemFontSizeSp.sp,
                                                             lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
+                                                            color = MaterialTheme.colorScheme.onSurface,
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .padding(start = 18.dp),
@@ -614,6 +672,7 @@ private fun PoemDetailContent(
                                                 fontSize = settings.poemFontSizeSp.sp,
                                                 lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                 fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 textAlign = TextAlign.Center
                                             )
                                             if (!block.secondText.isNullOrBlank()) {
@@ -623,6 +682,7 @@ private fun PoemDetailContent(
                                                     fontSize = settings.poemFontSizeSp.sp,
                                                     lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
                                                     fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     textAlign = TextAlign.Center
                                                 )
                                             }
@@ -634,6 +694,7 @@ private fun PoemDetailContent(
                                             fontFamily = poemFontFamily,
                                             fontSize = settings.poemFontSizeSp.sp,
                                             lineHeight = (settings.poemFontSizeSp * 1.85f).sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -652,7 +713,7 @@ private fun PoemDetailContent(
                             }
                             if (idx < poem.blocks.lastIndex) {
                                 HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    color = tokens.hairlineDivider
                                 )
                             }
                         }
@@ -661,15 +722,14 @@ private fun PoemDetailContent(
             }
         }
 
-        // Personal Note Card
+        // Personal Note Glass Card
         if (personalNote.isNotBlank()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onEditNote)
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    tintColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    onClick = onEditNote,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -688,13 +748,12 @@ private fun PoemDetailContent(
             }
         }
 
-        // Audio Recitations Section
+        // Audio Recitations Glass Card
         if (poem.recitations.isNotEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                GlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    tintColor = tokens.cardTint
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -718,14 +777,16 @@ private fun PoemDetailContent(
                         poem.recitations.forEach { track ->
                             val isThisPlaying = activeTrackId == track.id && isAudioPlaying
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = if (isThisPlaying) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    tokens.elevatedCardTint
                                 },
+                                border = BorderStroke(0.6.dp, tokens.borderTop.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable { onPlayRecitation(track) }
                                     .testTag("recitation_row_${track.id}")
                             ) {
@@ -773,10 +834,9 @@ private fun PoemDetailContent(
         // Prosody / Metre / Rhyme / Summary Info
         if (!poem.metre.isNullOrBlank() || !poem.rhymeLetters.isNullOrBlank() || !poem.poemFormat.isNullOrBlank() || !poem.poemSummary.isNullOrBlank()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                GlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    tintColor = tokens.cardTint
                 ) {
                     Column(
                         modifier = Modifier
@@ -803,7 +863,7 @@ private fun PoemDetailContent(
                             MetaInfoRow(label = "منبع:", value = it)
                         }
                         poem.poemSummary?.takeIf { it.isNotBlank() }?.let { summary ->
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = tokens.hairlineDivider)
                             Text(
                                 text = "خلاصه و برگردان:",
                                 style = MaterialTheme.typography.labelLarge,
@@ -823,6 +883,7 @@ private fun PoemDetailContent(
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(48.dp)
                                     .testTag("load_similar_poems_button")
                             ) {
                                 if (isLoadingSimilar) {
@@ -837,7 +898,7 @@ private fun PoemDetailContent(
                         }
 
                         if (similarPoems.isNotEmpty()) {
-                            HorizontalDivider()
+                            HorizontalDivider(color = tokens.hairlineDivider)
                             Text(
                                 text = "اشعار هم‌وزن (${similarPoems.size.toPersianDigits()})",
                                 style = MaterialTheme.typography.titleSmall,
@@ -847,9 +908,11 @@ private fun PoemDetailContent(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
                                         .clickable { onNavigatePoem(sim.poemId) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = tokens.elevatedCardTint,
+                                    border = BorderStroke(0.6.dp, tokens.borderTop.copy(alpha = 0.5f))
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(
@@ -878,10 +941,9 @@ private fun PoemDetailContent(
         // Ganjoor Comments / Hashiyeh
         if (poem.comments.isNotEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                GlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    tintColor = tokens.cardTint
                 ) {
                     Column(
                         modifier = Modifier
@@ -919,43 +981,63 @@ private fun PoemDetailContent(
         } else {
             block.firstText
         }
-        AlertDialog(
-            onDismissRequest = { selectedCoupletForMenu = null },
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("عملیات روی بیت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-            text = {
+        GlassModalBottomSheet(onDismissRequest = { selectedCoupletForMenu = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    text = fullCoupletText,
-                    fontFamily = poemFontFamily,
-                    style = MaterialTheme.typography.bodyLarge
+                    text = "عملیات روی بیت",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
                 )
-            },
-            confirmButton = {
-                Button(
-                    shape = RoundedCornerShape(50),
-                    onClick = {
-                        onCopyCouplet(fullCoupletText)
-                        selectedCoupletForMenu = null
-                    }
+                GlassCard(
+                    shape = RoundedCornerShape(20.dp),
+                    tintColor = tokens.cardTint
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("کپی بیت")
+                    Text(
+                        text = fullCoupletText,
+                        fontFamily = poemFontFamily,
+                        style = MaterialTheme.typography.bodyLarge,
+                        lineHeight = 32.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        onShareCouplet(fullCoupletText)
-                        selectedCoupletForMenu = null
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("اشتراک‌گذاری")
+                    Button(
+                        shape = RoundedCornerShape(50),
+                        onClick = {
+                            onCopyCouplet(fullCoupletText)
+                            selectedCoupletForMenu = null
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("کپی بیت", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        shape = RoundedCornerShape(50),
+                        onClick = {
+                            onShareCouplet(fullCoupletText)
+                            selectedCoupletForMenu = null
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("اشتراک‌گذاری")
+                    }
                 }
             }
-        )
+        }
     }
 }
 
@@ -980,9 +1062,11 @@ private fun MetaInfoRow(label: String, value: String) {
 
 @Composable
 private fun CommentCard(comment: PoemComment) {
+    val tokens = LocalGlassTokens.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(16.dp),
+        color = tokens.elevatedCardTint,
+        border = BorderStroke(0.6.dp, tokens.borderTop.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1029,10 +1113,11 @@ private fun AudioPlayerBar(
     onSeek: (Long) -> Unit,
     onStop: () -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        tonalElevation = 4.dp,
-        shape = RoundedCornerShape(18.dp),
+    val tokens = LocalGlassTokens.current
+    GlassCard(
+        tintColor = tokens.sheetTint,
+        blurRadius = 26.dp,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1068,7 +1153,7 @@ private fun AudioPlayerBar(
                         color = if (audioState.errorMessage != null) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }
@@ -1089,44 +1174,59 @@ private fun AudioPlayerBar(
 }
 
 @Composable
-private fun PersonalNoteDialog(
+private fun PersonalNoteSheet(
     initialNote: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
     var noteText by remember { mutableStateOf(initialNote) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text("یادداشت شخصی برای این شعر", fontWeight = FontWeight.Bold) },
-        text = {
+    val tokens = LocalGlassTokens.current
+    GlassModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                text = "یادداشت شخصی برای این شعر",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
             OutlinedTextField(
                 value = noteText,
                 onValueChange = { noteText = it },
                 placeholder = { Text("برداشت یا یادداشت خود را بنویسید...") },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = tokens.cardTint,
+                    unfocusedContainerColor = tokens.cardTint,
+                    unfocusedBorderColor = tokens.borderTop
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("personal_note_input")
             )
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(noteText) },
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.testTag("save_note_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("ذخیره")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("انصراف")
+                Button(
+                    onClick = { onSave(noteText) },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("save_note_button")
+                ) {
+                    Text("ذخیره", fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("انصراف")
+                }
             }
         }
-    )
+    }
 }
 
 private fun formatDuration(ms: Long): String {

@@ -23,3 +23,7 @@
 
 # Coroutines
 -dontwarn kotlinx.coroutines.**
+
+# Haze Glassmorphism
+-dontwarn dev.chrisbanes.haze.**
+-keep class dev.chrisbanes.haze.** { *; }

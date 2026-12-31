@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,36 +18,28 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,11 +48,16 @@ import com.example.domain.model.Poet
 import com.example.domain.model.SearchMode
 import com.example.domain.model.SearchResultItem
 import com.example.ui.components.ErrorRetryCard
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassSearchBar
+import com.example.ui.components.GlassStickyTopBar
+import com.example.ui.components.LocalRootHazeState
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.viewmodel.SearchUiState
+import dev.chrisbanes.haze.hazeSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     uiState: SearchUiState,
@@ -72,187 +67,103 @@ fun SearchScreen(
     onSelectPoet: (Poet?) -> Unit,
     onSelectMode: (SearchMode) -> Unit,
     onResultClick: (SearchResultItem) -> Unit,
-    bottomContentPadding: Dp = 96.dp,
+    bottomContentPadding: Dp = 116.dp,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = "جستجو در گنجینه",
-                    fontFamily = AmiriFontFamily,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
-        )
+    val hazeState = LocalRootHazeState.current
+    val tokens = LocalGlassTokens.current
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val topOverlayDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
 
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(
+    Box(modifier = modifier.fillMaxSize()) {
+        // Content Source Layer (zIndex = 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .let { if (hazeState != null) it.hazeSource(state = hazeState, zIndex = 1f) else it },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
                 modifier = Modifier
                     .widthIn(max = 800.dp)
                     .fillMaxSize()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.query,
-                            onValueChange = onQueryChange,
-                            placeholder = { Text("واژه یا مصرع (مثلاً: مژده، عشق، باران)...") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            trailingIcon = {
-                                if (uiState.query.isNotEmpty()) {
-                                    IconButton(onClick = { onQueryChange("") }) {
-                                        Icon(Icons.Filled.Clear, contentDescription = "پاک کردن")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
-                            shape = RoundedCornerShape(50),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("search_query_input")
-                        )
-                        Button(
-                            onClick = onSearchSubmit,
-                            enabled = uiState.query.isNotBlank() && !uiState.isSearching,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .height(52.dp)
-                                .testTag("search_submit_button")
-                        ) {
-                            Text("بگرد", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    // Search Mode Pill Selector
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(SearchMode.entries) { mode ->
-                            val selected = uiState.searchMode == mode
-                            Surface(
-                                onClick = { onSelectMode(mode) },
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier.testTag("search_mode_${mode.name}")
-                            ) {
-                                Text(
-                                    text = mode.labelFa,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Poet Filter Strip
-                    if (uiState.poets.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item {
-                                SearchFilterPill(
-                                    label = "همه شاعران",
-                                    selected = uiState.selectedPoet == null,
-                                    onClick = { onSelectPoet(null) }
-                                )
-                            }
-                            items(uiState.poets.take(25), key = { "filter_poet_${it.id}" }) { poet ->
-                                SearchFilterPill(
-                                    label = poet.name,
-                                    selected = uiState.selectedPoet?.id == poet.id,
-                                    onClick = { onSelectPoet(poet) }
-                                )
-                            }
-                        }
-                    }
-                }
-
                 when {
                     uiState.isSearching && uiState.results.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CircularProgressIndicator()
-                                Text("در حال جستجو در دیوان‌ها...")
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = topOverlayDp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GlassCard(shape = RoundedCornerShape(24.dp), tintColor = tokens.cardTint) {
+                                Column(
+                                    modifier = Modifier.padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator()
+                                    Text("در حال جستجو در دیوان‌ها...")
+                                }
                             }
                         }
                     }
                     uiState.errorMessage != null && uiState.results.isEmpty() -> {
-                        ErrorRetryCard(
-                            message = uiState.errorMessage,
-                            onRetry = onSearchSubmit
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = topOverlayDp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ErrorRetryCard(
+                                message = uiState.errorMessage,
+                                onRetry = onSearchSubmit
+                            )
+                        }
                     }
                     !uiState.hasSearched -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 32.dp, vertical = 48.dp),
+                                .padding(top = topOverlayDp, bottom = bottomContentPadding, start = 24.dp, end = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(64.dp)
+                            GlassCard(shape = RoundedCornerShape(26.dp), tintColor = tokens.cardTint) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Search,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(30.dp)
-                                        )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(64.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Search,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                        }
                                     }
+                                    Text(
+                                        text = "در میان هزاران بیت بگردید",
+                                        fontFamily = AmiriFontFamily,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "عبارتی بنویسید تا هم در سرور آنلاین گنجور و هم در اشعار دانلودشده آفلاین جستجو شود.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
-                                Text(
-                                    text = "در میان هزاران بیت بگردید",
-                                    fontFamily = AmiriFontFamily,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "عبارتی بنویسید تا هم در سرور آنلاین گنجور و هم در اشعار دانلودشده آفلاین جستجو شود.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
                             }
                         }
                     }
@@ -260,14 +171,19 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(32.dp),
+                                .padding(top = topOverlayDp, bottom = bottomContentPadding, start = 24.dp, end = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "موردی برای «${uiState.query}» پیدا نشد.",
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            GlassCard(shape = RoundedCornerShape(24.dp), tintColor = tokens.cardTint) {
+                                Text(
+                                    text = "موردی برای «${uiState.query}» پیدا نشد.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(28.dp)
+                                )
+                            }
                         }
                     }
                     else -> {
@@ -275,16 +191,17 @@ fun SearchScreen(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = 8.dp,
+                                top = topOverlayDp + 10.dp,
                                 bottom = bottomContentPadding
                             ),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             item {
-                                Surface(
+                                GlassCard(
                                     shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                    tintColor = tokens.accentTint,
+                                    blurRadius = 18.dp
                                 ) {
                                     Text(
                                         text = if (uiState.usedOfflineFallback) {
@@ -293,22 +210,21 @@ fun SearchScreen(
                                             "نتایج آنلاین • ${uiState.results.size.toPersianDigits()} مورد"
                                         },
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                     )
                                 }
                             }
 
                             items(uiState.results, key = { it.poemId }) { item ->
-                                Card(
+                                GlassCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .clickable { onResultClick(item) }
                                         .testTag("search_result_${item.poemId}"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    shape = RoundedCornerShape(20.dp),
+                                    tintColor = tokens.cardTint,
+                                    onClick = { onResultClick(item) }
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -364,6 +280,7 @@ fun SearchScreen(
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .height(48.dp)
                                             .testTag("search_load_more")
                                     ) {
                                         if (uiState.isSearching) {
@@ -382,6 +299,107 @@ fun SearchScreen(
                 }
             }
         }
+
+        // Sticky Frosted Search Header & Filters
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topOverlayHeightPx = it.height }
+        ) {
+            GlassStickyTopBar(
+                title = {
+                    Text(
+                        text = "جستجو در گنجینه",
+                        fontFamily = AmiriFontFamily,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            )
+
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 800.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassSearchBar(
+                            query = uiState.query,
+                            onQueryChange = onQueryChange,
+                            placeholder = "واژه یا مصرع (مثلاً: مژده، عشق، باران)...",
+                            testTag = "search_query_input",
+                            onSearch = onSearchSubmit,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = onSearchSubmit,
+                            enabled = uiState.query.isNotBlank() && !uiState.isSearching,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .height(54.dp)
+                                .testTag("search_submit_button")
+                        ) {
+                            Text("بگرد", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // Search Mode Pill Selector
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SearchMode.entries) { mode ->
+                            val selected = uiState.searchMode == mode
+                            GlassCard(
+                                onClick = { onSelectMode(mode) },
+                                shape = RoundedCornerShape(50),
+                                tintColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)
+                                } else {
+                                    tokens.barTint
+                                },
+                                blurRadius = 20.dp,
+                                modifier = Modifier.testTag("search_mode_${mode.name}")
+                            ) {
+                                Text(
+                                    text = mode.labelFa,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Poet Filter Strip
+                    if (uiState.poets.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item {
+                                SearchFilterPill(
+                                    label = "همه شاعران",
+                                    selected = uiState.selectedPoet == null,
+                                    onClick = { onSelectPoet(null) }
+                                )
+                            }
+                            items(uiState.poets.take(25), key = { "filter_poet_${it.id}" }) { poet ->
+                                SearchFilterPill(
+                                    label = poet.name,
+                                    selected = uiState.selectedPoet?.id == poet.id,
+                                    onClick = { onSelectPoet(poet) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -391,17 +409,23 @@ private fun SearchFilterPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
+    val tokens = LocalGlassTokens.current
+    GlassCard(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        tintColor = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            tokens.barTint
+        },
+        blurRadius = 18.dp
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
 }

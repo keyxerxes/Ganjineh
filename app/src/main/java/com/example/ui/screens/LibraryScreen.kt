@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,27 +29,26 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,15 +59,19 @@ import com.example.data.local.FavoriteEntity
 import com.example.domain.model.Poet
 import com.example.ui.components.ActiveDownloadsBanner
 import com.example.ui.components.DownloadStatusPill
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassStickyTopBar
+import com.example.ui.components.LocalRootHazeState
 import com.example.ui.components.PackageSizeBadge
 import com.example.ui.components.PoemUpdateBadge
 import com.example.ui.components.PoetAvatar
 import com.example.ui.components.formatCompactSize
 import com.example.ui.components.toPersianDigits
 import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.viewmodel.LibraryUiState
+import dev.chrisbanes.haze.hazeSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
@@ -81,103 +84,29 @@ fun LibraryScreen(
     onDismissUpdateMessage: () -> Unit,
     onDeletePoetDownload: (Int) -> Unit,
     onCancelDownload: (String) -> Unit,
-    bottomContentPadding: Dp = 96.dp,
+    bottomContentPadding: Dp = 116.dp,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val hazeState = LocalRootHazeState.current
+    val tokens = LocalGlassTokens.current
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    val topOverlayDp = with(LocalDensity.current) { topOverlayHeightPx.toDp() }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = "کتابخانه من",
-                    fontFamily = AmiriFontFamily,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            )
-        )
-
-        ActiveDownloadsBanner(
-            downloads = uiState.activeDownloads,
-            onCancel = onCancelDownload
-        )
-
-        AnimatedVisibility(visible = uiState.updateCheckMessage != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = uiState.updateCheckMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDismissUpdateMessage) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "بستن",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Sleek Segmented Pill Tab Switcher
+    Box(modifier = modifier.fillMaxSize()) {
+        // Content Source Layer
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .let { if (hazeState != null) it.hazeSource(state = hazeState, zIndex = 1f) else it },
+            contentAlignment = Alignment.TopCenter
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    SegmentedLibraryTab(
-                        label = "علاقه‌مندی‌ها (${uiState.favorites.size.toPersianDigits()})",
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        testTag = "tab_favorites",
-                        modifier = Modifier.weight(1f)
-                    )
-                    SegmentedLibraryTab(
-                        label = "آفلاین (${uiState.downloadedPoets.size.toPersianDigits()} دیوان)",
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        testTag = "tab_downloads",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (selectedTab == 0) {
                 FavoritesTabContent(
                     favorites = uiState.favorites,
                     onOpenPoem = onOpenPoem,
                     onRemoveFavorite = onRemoveFavorite,
+                    topContentPadding = topOverlayDp + 10.dp,
                     bottomContentPadding = bottomContentPadding,
                     modifier = Modifier.widthIn(max = 800.dp)
                 )
@@ -193,9 +122,102 @@ fun LibraryScreen(
                     onUpdateAllOutdated = onUpdateAllOutdated,
                     onCheckPoemUpdates = onCheckPoemUpdates,
                     onDeletePoet = onDeletePoetDownload,
+                    topContentPadding = topOverlayDp + 10.dp,
                     bottomContentPadding = bottomContentPadding,
                     modifier = Modifier.widthIn(max = 800.dp)
                 )
+            }
+        }
+
+        // Sticky Frosted Header + Segmented Pill Switcher
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topOverlayHeightPx = it.height }
+        ) {
+            GlassStickyTopBar(
+                title = {
+                    Text(
+                        text = "کتابخانه من",
+                        fontFamily = AmiriFontFamily,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            )
+
+            ActiveDownloadsBanner(
+                downloads = uiState.activeDownloads,
+                onCancel = onCancelDownload
+            )
+
+            AnimatedVisibility(visible = uiState.updateCheckMessage != null) {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    tintColor = tokens.sheetTint
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = uiState.updateCheckMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onDismissUpdateMessage) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "بستن",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    shape = RoundedCornerShape(50),
+                    tintColor = tokens.barTint,
+                    blurRadius = 24.dp,
+                    modifier = Modifier
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SegmentedLibraryTab(
+                            label = "علاقه‌مندی‌ها (${uiState.favorites.size.toPersianDigits()})",
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            testTag = "tab_favorites",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SegmentedLibraryTab(
+                            label = "آفلاین (${uiState.downloadedPoets.size.toPersianDigits()} دیوان)",
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            testTag = "tab_downloads",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -209,21 +231,28 @@ private fun SegmentedLibraryTab(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "segTabBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        label = "segTabFg"
+    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        color = bgColor,
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .testTag(testTag)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = fgColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -236,46 +265,56 @@ private fun FavoritesTabContent(
     favorites: List<FavoriteEntity>,
     onOpenPoem: (Int) -> Unit,
     onRemoveFavorite: (Int) -> Unit,
+    topContentPadding: Dp,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGlassTokens.current
     if (favorites.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .padding(top = topContentPadding, bottom = bottomContentPadding, start = 24.dp, end = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            GlassCard(
+                shape = RoundedCornerShape(26.dp),
+                tintColor = tokens.cardTint
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(64.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Bookmark,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(30.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Bookmark,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
                     }
+                    Text(
+                        text = "هنوز شعری نشانک‌گذاری نشده است",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "در صفحه هر شعر می‌توانید آن را ذخیره کنید و یادداشت شخصی بنویسید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
-                Text(
-                    text = "هنوز شعری نشانک‌گذاری نشده است",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "در صفحه هر شعر می‌توانید آن را ذخیره کنید و یادداشت شخصی بنویسید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         }
         return
@@ -286,21 +325,19 @@ private fun FavoritesTabContent(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 8.dp,
+            top = topContentPadding,
             bottom = bottomContentPadding
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(favorites, key = { it.poemId }) { fav ->
-            Card(
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onOpenPoem(fav.poemId) }
                     .testTag("favorite_card_${fav.poemId}"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = RoundedCornerShape(22.dp),
+                tintColor = tokens.cardTint,
+                onClick = { onOpenPoem(fav.poemId) }
             ) {
                 Row(
                     modifier = Modifier
@@ -329,7 +366,7 @@ private fun FavoritesTabContent(
                         if (fav.personalNote.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
                             ) {
                                 Text(
                                     text = "یادداشت: ${fav.personalNote}",
@@ -368,46 +405,56 @@ private fun DownloadsTabContent(
     onUpdateAllOutdated: () -> Unit,
     onCheckPoemUpdates: () -> Unit,
     onDeletePoet: (Int) -> Unit,
+    topContentPadding: Dp,
     bottomContentPadding: Dp,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGlassTokens.current
     if (poets.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .padding(top = topContentPadding, bottom = bottomContentPadding, start = 24.dp, end = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            GlassCard(
+                shape = RoundedCornerShape(26.dp),
+                tintColor = tokens.cardTint
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(64.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.CloudDone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(30.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
                     }
+                    Text(
+                        text = "محتوای آفلاین خالی است",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "از تب شاعران، بسته‌های سبک و سریع را دریافت کنید تا همیشه بدون اینترنت در دسترس باشند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
-                Text(
-                    text = "محتوای آفلاین خالی است",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "از تب شاعران، بسته‌های سبک و سریع را دریافت کنید تا همیشه بدون اینترنت در دسترس باشند.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
         }
         return
@@ -418,17 +465,21 @@ private fun DownloadsTabContent(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 8.dp,
+            top = topContentPadding,
             bottom = bottomContentPadding
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Storage & Poem Updates Hero Card
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+            GlassCard(
+                shape = RoundedCornerShape(24.dp),
+                tintColor = tokens.accentTint,
+                borderBrush = Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        tokens.borderBottom
+                    )
+                )
             ) {
                 Column(
                     modifier = Modifier
@@ -446,7 +497,7 @@ private fun DownloadsTabContent(
                                 text = "${totalDownloadedPoems.toPersianDigits()} شعر آفلاین",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             val sizeText = formatCompactSize(totalPackageSizeBytes)
                             Text(
@@ -456,7 +507,7 @@ private fun DownloadsTabContent(
                                     "${poets.size.toPersianDigits()} دیوان ذخیره‌شده"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (outdatedCount > 0) {
@@ -474,6 +525,7 @@ private fun DownloadsTabContent(
                             shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("library_check_poem_updates")
                         ) {
                             if (isCheckingUpdates) {
@@ -499,6 +551,7 @@ private fun DownloadsTabContent(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(48.dp)
                                     .testTag("library_update_all_outdated")
                             ) {
                                 Icon(
@@ -516,19 +569,21 @@ private fun DownloadsTabContent(
         }
 
         items(poets, key = { it.id }) { poet ->
-            Card(
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onOpenPoet(poet) }
                     .testTag("downloaded_poet_card_${poet.id}"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(
-                    1.dp,
-                    if (poet.hasPoemUpdate) MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                    else MaterialTheme.colorScheme.outlineVariant
-                )
+                shape = RoundedCornerShape(22.dp),
+                tintColor = tokens.cardTint,
+                borderBrush = if (poet.hasPoemUpdate) {
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f),
+                            tokens.borderBottom
+                        )
+                    )
+                } else null,
+                onClick = { onOpenPoet(poet) }
             ) {
                 Row(
                     modifier = Modifier
